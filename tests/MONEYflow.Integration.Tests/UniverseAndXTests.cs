@@ -160,15 +160,20 @@ public sealed class UniverseAndXTests
         using var handler = new LegacyRuleMigrationHandler(XRuleBuilder.Build(config)!, existingTag: "someone-else");
         using var http = new HttpClient(handler);
         var pipeline = new RecordingPipeline(() => { });
+        var logger = new XLogger();
         using var worker = new XIngestionWorker(new XOptions("test-token", 1), config, pipeline,
-            http, TimeProvider.System, NullLogger<XIngestionWorker>.Instance);
+            http, TimeProvider.System, logger);
         using var cts = new CancellationTokenSource();
 
         await worker.StartAsync(cts.Token);
-        await handler.RulesRead.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        // The warning is only logged after the GET /rules response was evaluated and the sync attempt failed closed,
+        // so cancelling afterwards cannot short-circuit the foreign-tag check.
+        var warning = await logger.Warned.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await cts.CancelAsync();
         await worker.StopAsync(CancellationToken.None);
 
+        Assert.Contains(nameof(InvalidDataException), warning, StringComparison.Ordinal);
+        Assert.Equal(1, handler.RulesReads);
         Assert.Empty(handler.DeletedIds);
         Assert.Empty(handler.AddedRules);
         Assert.Equal(0, handler.StreamRequests);
@@ -183,7 +188,7 @@ public sealed class UniverseAndXTests
         public List<string> DeletedIds { get; } = [];
         public List<(string Value, string Tag)> AddedRules { get; } = [];
         public int StreamRequests { get; private set; }
-        public TaskCompletionSource RulesRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int RulesReads { get; private set; }
         public TrackingStream Stream { get; } = new("""
             {"data":{"id":"1","author_id":"8","text":"First post","created_at":"2026-02-02T09:00:00Z"},"includes":{"users":[{"id":"8","username":"WhiteHouse"}]}}
             """);
@@ -218,7 +223,7 @@ public sealed class UniverseAndXTests
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { meta = new { } }) };
             }
 
-            RulesRead.TrySetResult();
+            RulesReads++;
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = JsonContent.Create(new { data = _rules.Select(r => new { id = r.Id, value = r.Value, tag = r.Tag }) })
@@ -295,6 +300,7 @@ public sealed class UniverseAndXTests
     {
         public LogLevel Level { get; private set; }
         public string Message { get; private set; } = "";
+        public TaskCompletionSource<string> Warned { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
 
@@ -303,6 +309,10 @@ public sealed class UniverseAndXTests
         {
             Level = logLevel;
             Message = formatter(state, exception);
+            if (logLevel == LogLevel.Warning)
+            {
+                Warned.TrySetResult(Message);
+            }
         }
     }
 }

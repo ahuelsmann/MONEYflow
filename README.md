@@ -146,8 +146,9 @@ cp -p .env /root/moneyflow-cutover/sentix.env
 systemctl disable --now sentix.service
 docker compose -p sentix down                       # KEIN `-v`, Volume sentix_pgdata bleibt erhalten
 docker compose -p sentix up -d sentix-db            # ausschließlich die Datenbank, keine Writer
-for i in $(seq 1 30); do docker compose -p sentix exec -T sentix-db pg_isready -U sentix -d sentix && break; sleep 2; done
-docker compose -p sentix exec -T sentix-db pg_isready -U sentix -d sentix
+# Echte SQL-Abfrage statt pg_isready: der temporäre Init-Server des Postgres-Images lauscht nur auf dem Unix-Socket
+for i in $(seq 1 30); do docker compose -p sentix exec -T sentix-db psql -U sentix -d sentix -c 'SELECT 1' >/dev/null 2>&1 && break; sleep 2; done
+docker compose -p sentix exec -T sentix-db psql -U sentix -d sentix -c 'SELECT 1' >/dev/null
 
 # 2. Konsistenten Dump ziehen (keine Writer aktiv) und Alt-Stack vollständig stoppen
 docker compose -p sentix exec -T sentix-db pg_dump -U sentix -d sentix -Fc > /root/moneyflow-cutover/sentix.dump
@@ -164,8 +165,8 @@ sed -i 's/^SENTIX_/MONEYFLOW_/' .env
 
 # 5. Neue DB starten, auf Bereitschaft warten und Dump atomar einspielen
 docker compose up -d moneyflow-db
-for i in $(seq 1 30); do docker compose exec -T moneyflow-db pg_isready -U moneyflow -d moneyflow && break; sleep 2; done
-docker compose exec -T moneyflow-db pg_isready -U moneyflow -d moneyflow
+for i in $(seq 1 30); do docker compose exec -T moneyflow-db psql -U moneyflow -d moneyflow -c 'SELECT 1' >/dev/null 2>&1 && break; sleep 2; done
+docker compose exec -T moneyflow-db psql -U moneyflow -d moneyflow -c 'SELECT 1' >/dev/null
 docker compose exec -T moneyflow-db pg_restore -U moneyflow -d moneyflow --no-owner --role=moneyflow \
   --exit-on-error --single-transaction < /root/moneyflow-cutover/sentix.dump
 
@@ -176,9 +177,17 @@ systemctl daemon-reload && systemctl enable --now moneyflow.service
 # 7. Verifikation (Host-Health liegt auf /health, nicht /api/health)
 systemctl is-active moneyflow.service
 docker compose ps
-for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/health > /root/moneyflow-cutover/health.json && break; sleep 2; done
-grep -q '"nativeScorerReady":true' /root/moneyflow-cutover/health.json
-grep -q '"databaseReachable":true' /root/moneyflow-cutover/health.json
+# Erst bereit, wenn BEIDE Flags true sind; nach 60 s ohne vollständige Bereitschaft explizit fehlschlagen
+healthy=0
+for i in $(seq 1 30); do
+  if curl -fsS http://127.0.0.1:8080/health > /root/moneyflow-cutover/health.json \
+    && grep -q '"nativeScorerReady":true' /root/moneyflow-cutover/health.json \
+    && grep -q '"databaseReachable":true' /root/moneyflow-cutover/health.json; then
+    healthy=1; break
+  fi
+  sleep 2
+done
+[ "$healthy" -eq 1 ] || { echo "MONEYflow /health nicht vollständig bereit:" >&2; cat /root/moneyflow-cutover/health.json >&2 || true; exit 1; }
 ```
 
 Nach erfolgreicher Abnahme werden `docker volume rm sentix_pgdata`, `rm /opt/sentix /etc/systemd/system/sentix.service` (Symlink ohne abschließenden `/`) und `/root/moneyflow-cutover` entfernt.
@@ -187,16 +196,35 @@ Nach erfolgreicher Abnahme werden `docker volume rm sentix_pgdata`, `rm /opt/sen
 
 ```bash
 set -euo pipefail
-systemctl disable --now moneyflow.service
+systemctl disable --now moneyflow.service || true   # Unit existiert nicht, falls der Cutover vor Schritt 6 abbrach
 cd /opt/moneyflow && docker compose down            # KEIN `-v`
 cd /
-test -L /opt/sentix && rm /opt/sentix               # zuerst den Übergangs-Symlink entfernen
+if [ -L /opt/sentix ]; then
+  rm /opt/sentix                                    # zuerst den Übergangs-Symlink entfernen
+elif [ -e /opt/sentix ]; then
+  echo "/opt/sentix existiert und ist kein Symlink - Abbruch, sonst landet /opt/moneyflow darin" >&2; exit 1
+fi
 mv /opt/moneyflow /opt/sentix
 cd /opt/sentix
 git remote set-url origin https://github.com/ahuelsmann/SentiX.git
 git checkout "$(cat /root/moneyflow-cutover/sentix.sha)"
 cp -p /root/moneyflow-cutover/sentix.env .env       # SENTIX_*-Schlüssel wiederherstellen
 rm -f /etc/systemd/system/moneyflow.service
+
+# Lief die MONEYflow-X-Ingestion bereits, existiert in der X-App `SentiX2026` nur noch die Rule
+# `moneyflow-allowlist`. SentiX verweigert fremde Tags fail-closed, daher die Rule VOR dem Start löschen;
+# SentiX legt `sentix-allowlist` beim ersten Start selbst neu an. Ohne X-Token entfällt der Schritt.
+X_BEARER_TOKEN="$(sed -n 's/^X_BEARER_TOKEN=//p' .env)"
+if [ -n "$X_BEARER_TOKEN" ]; then
+  RULES=https://api.x.com/2/tweets/search/stream/rules
+  ids="$(curl -fsS -H "Authorization: Bearer $X_BEARER_TOKEN" "$RULES" | python3 -c \
+    'import json,sys; print(" ".join(r["id"] for r in json.load(sys.stdin).get("data", []) if r.get("tag") == "moneyflow-allowlist"))')"
+  for id in $ids; do
+    curl -fsS -X POST -H "Authorization: Bearer $X_BEARER_TOKEN" -H 'Content-Type: application/json' \
+      -d "{\"delete\":{\"ids\":[\"$id\"]}}" "$RULES"
+  done
+fi
+
 systemctl daemon-reload && systemctl enable --now sentix.service
 ```
 
