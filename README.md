@@ -178,21 +178,14 @@ systemctl daemon-reload && systemctl enable --now moneyflow.service
 # 7. Verifikation (Host-Health liegt auf /health, nicht /api/health)
 systemctl is-active moneyflow.service
 docker compose ps
-# Erst bereit, wenn BEIDE Flags true sind; nach 60 s ohne vollständige Bereitschaft explizit fehlschlagen
-healthy=0
-deadline=$((SECONDS + 60))
-while [ "$SECONDS" -lt "$deadline" ]; do
-  rem=$((deadline - SECONDS))
-  [ "$rem" -le 0 ] && break
-  if curl -fsS --max-time $((rem < 3 ? rem : 3)) http://127.0.0.1:8080/health > /root/moneyflow-cutover/health.json \
-    && grep -q '"nativeScorerReady":true' /root/moneyflow-cutover/health.json \
-    && grep -q '"databaseReachable":true' /root/moneyflow-cutover/health.json; then
-    healthy=1; break
-  fi
-  rem=$((deadline - SECONDS))
-  [ "$rem" -gt 0 ] && sleep $((rem < 2 ? rem : 2))
-done
-[ "$healthy" -eq 1 ] || { echo "MONEYflow /health nicht vollständig bereit:" >&2; cat /root/moneyflow-cutover/health.json >&2 || true; exit 1; }
+# Erst bereit, wenn BEIDE Flags true sind; nach maximal 60 s hart abbrechen
+timeout 60 bash -c '
+  until curl -fsS --max-time 3 http://127.0.0.1:8080/health > /root/moneyflow-cutover/health.json \
+    && grep -q "\"nativeScorerReady\":true" /root/moneyflow-cutover/health.json \
+    && grep -q "\"databaseReachable\":true" /root/moneyflow-cutover/health.json; do
+    sleep 2
+  done
+' || { echo "MONEYflow /health nicht vollständig bereit:" >&2; cat /root/moneyflow-cutover/health.json >&2 || true; exit 1; }
 ```
 
 Nach erfolgreicher Abnahme werden `docker volume rm sentix_pgdata`, `rm /opt/sentix /etc/systemd/system/sentix.service` (Symlink ohne abschließenden `/`) und `/root/moneyflow-cutover` entfernt.
