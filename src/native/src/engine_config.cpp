@@ -1,13 +1,13 @@
-#include "sentix/engine_config.hpp"
+#include "moneyflow/engine_config.hpp"
 
 #include <charconv>
 #include <cstdlib>
 #include <stdexcept>
 #include <system_error>
 
-#include "sentix/text_cleaner.hpp"
+#include "moneyflow/text_cleaner.hpp"
 
-namespace sentix::engine {
+namespace moneyflow::engine {
 
 std::string_view to_string(EngineMode mode) noexcept {
     switch (mode) {
@@ -32,7 +32,7 @@ EngineMode parse_engine_mode(std::string_view value) {
     if (mode == "mock") {
         return EngineMode::Mock;
     }
-    throw std::invalid_argument("SENTIX_ENGINE_MODE: unsupported value '" + std::string(value) + "' (expected auto|onnx|mock)");
+    throw std::invalid_argument("MONEYFLOW_ENGINE_MODE: unsupported value '" + std::string(value) + "' (expected auto|onnx|mock)");
 }
 
 int parse_intra_op_threads(std::string_view value) {
@@ -42,7 +42,7 @@ int parse_intra_op_threads(std::string_view value) {
     const char* const last = trimmed.data() + trimmed.size();
     const auto [ptr, ec] = std::from_chars(first, last, threads);
     if (trimmed.empty() || ec != std::errc{} || ptr != last || threads < 1 || threads > kMaxIntraOpThreads) {
-        throw std::invalid_argument("SENTIX_ONNX_INTRA_OP_THREADS: expected an integer in [1, " + std::to_string(kMaxIntraOpThreads) +
+        throw std::invalid_argument("MONEYFLOW_ONNX_INTRA_OP_THREADS: expected an integer in [1, " + std::to_string(kMaxIntraOpThreads) +
                                     "], got '" + std::string(value) + "'");
     }
     return threads;
@@ -99,4 +99,4 @@ EngineSettings load_engine_settings_from_environment() {
     });
 }
 
-}  // namespace sentix::engine
+}  // namespace moneyflow::engine

@@ -1,15 +1,15 @@
-# Spec 002 — IPC Contract (.NET 10 `SentiX.NativeBridge` <-> C++20/23 `sentix-native`)
+# Spec 002 — IPC Contract (.NET 10 `MONEYflow.NativeBridge` <-> C++20/23 `moneyflow-native`)
 
-> Canonical wire contract between `src/dotnet/SentiX.NativeBridge` and `src/native`.
+> Canonical wire contract between `src/dotnet/MONEYflow.NativeBridge` and `src/native`.
 
 ## 1. Transport, Permissions & Framing
 
 - **Transport:** POSIX Unix Domain Socket (`AF_UNIX`, `SOCK_STREAM`).
-- **Socket Path:** Environment variable `SENTIX_SOCKET_PATH` (C++ daemon) / config key `Sentix:NativeSocketPath` (`Sentix__NativeSocketPath`, .NET host). Default: **`/run/sentix/native.sock`**.
-- **Lifecycle & Permissions (Server `sentix-native`):**
+- **Socket Path:** Environment variable `MONEYFLOW_SOCKET_PATH` (C++ daemon) / config key `MONEYflow:NativeSocketPath` (`MONEYflow__NativeSocketPath`, .NET host). Default: **`/run/moneyflow/native.sock`**.
+- **Lifecycle & Permissions (Server `moneyflow-native`):**
   - Ensure parent directory exists, `unlink` any stale socket file prior to `bind()`, `listen()`, `chmod` socket permissions to `0660`, and cleanly `unlink` on graceful `SIGINT`/`SIGTERM` shutdown.
   - Strictly Linux POSIX (`<sys/socket.h>`, `<sys/un.h>`). Zero Windows APIs or Named Pipes.
-- **Connection Pool (Client `SentiX.NativeBridge`):**
+- **Connection Pool (Client `MONEYflow.NativeBridge`):**
   - Maintain a small persistent connection pool (2–4 sockets).
 - **Framing:**
   - `4-byte uint32_t` **Little-Endian** payload byte length `N`, immediately followed by `N` bytes of UTF-8 JSON.
@@ -24,7 +24,7 @@
 - **`HEALTH_CHECK` Timeout:** `200 ms`
 - **`RELOAD_CONFIG` Timeout:** `500 ms`
 - **Reconnect Backoff:** Exponential backoff on disconnect/connection failure: `100 ms` -> `250 ms` -> `500 ms` -> capped at `5000 ms` (`5 s`).
-- **Fail-Closed Rule (Non-Negotiable):** If `sentix-native` is unreachable, disconnects mid-flight, times out, returns an `ERROR` frame, or reports `status != "READY"`, `SentiX.NativeBridge` MUST return a fail-closed result (`IsFailClosed = true` / `PassToDecisionSwarm = false`) so zero trades can ever be triggered.
+- **Fail-Closed Rule (Non-Negotiable):** If `moneyflow-native` is unreachable, disconnects mid-flight, times out, returns an `ERROR` frame, or reports `status != "READY"`, `MONEYflow.NativeBridge` MUST return a fail-closed result (`IsFailClosed = true` / `PassToDecisionSwarm = false`) so zero trades can ever be triggered.
 
 ## 3. JSON Envelope (`UTF-8`, `camelCase`)
 
@@ -64,7 +64,7 @@ Unsupported `protocolVersion` (anything `!= 1`) -> `ERROR` with code `UNSUPPORTE
 
 ### 4.2 `RELOAD_CONFIG` -> `RELOAD_CONFIG_ACK`
 - **Request `payload`:** `{}`
-- Reads `SENTIX_CONFIG_PATH` (default: `/config/universe.json`).
+- Reads `MONEYFLOW_CONFIG_PATH` (default: `/config/universe.json`).
 - **Response `type`:** `"RELOAD_CONFIG_ACK"`
 - **Response `payload`:**
 ```json
@@ -130,7 +130,7 @@ Unsupported `protocolVersion` (anything `!= 1`) -> `ERROR` with code `UNSUPPORTE
 
 ## 5. Native Text Preprocessing, Dedup, Allowlist & Scoring Pipeline
 
-Inside `sentix-native`, `SCORE_EVENT` executes deterministically in this order:
+Inside `moneyflow-native`, `SCORE_EVENT` executes deterministically in this order:
 
 1. **HTML Stripping & Whitespace Normalization:**
    - Remove HTML tags (`<...>`), decode basic entities (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&nbsp;`), collapse consecutive whitespace to single spaces, trim.
@@ -148,7 +148,7 @@ Inside `sentix-native`, `SCORE_EVENT` executes deterministically in this order:
 
 ## 6. Clarified Edge Cases & Concurrency Guarantees (Spec-First Sync)
 
-- **Connection & Frame Limits:** `sentix-native` accepts up to `16` concurrent active connections (`INTERNAL_ERROR` returned when exhausted) and applies a `5 s` mid-frame read timeout per partial frame. Framing or JSON-parse failures carry `correlationId: ""`; unknown `type` values return `ERROR` (`DESERIALIZATION_ERROR`).
+- **Connection & Frame Limits:** `moneyflow-native` accepts up to `16` concurrent active connections (`INTERNAL_ERROR` returned when exhausted) and applies a `5 s` mid-frame read timeout per partial frame. Framing or JSON-parse failures carry `correlationId: ""`; unknown `type` values return `ERROR` (`DESERIALIZATION_ERROR`).
 - **Config Reload & Limits:** `RELOAD_CONFIG` validates `maxEquitiesWsSymbols <= 30` and total unique symbols as well; a failed reload returns `ERROR` (`INTERNAL_ERROR`, `retryable: true`) and retains the prior active config if one was loaded (entering `DEGRADED` only when no valid config is active).
 - **Extended HTML Cleaning:** In addition to `<...>` stripping and `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&nbsp;`, the cleaner strips `<script>`/`<style>` element contents, decodes `&apos;` and numeric character references (`&#...;` / `&#x...;`), and preserves `<` when not followed by an ASCII tag starter letter.
 - **Deduplication Time Base & Empty Text:** Rolling `dedupWindowMinutes` is measured via daemon monotonic `steady_clock` receive time. Empty `effectiveText` events normalize to a single SHA-256 digest and therefore deduplicate consistently.
@@ -161,20 +161,20 @@ Inside `sentix-native`, `SCORE_EVENT` executes deterministically in this order:
 ## 7. Phase 2 Runtime Contract — ONNX-FinBERT INT8 (`T-07`)
 
 - **Environment Variables:**
-  - `SENTIX_ENGINE_MODE`: `"auto"` (default) | `"onnx"` | `"mock"`. Unknown values fail startup / enter `DEGRADED`.
-  - `SENTIX_MODEL_PATH`: default `/models/finbert-int8.onnx`.
-  - `SENTIX_VOCAB_PATH`: default `/models/vocab.txt`.
-  - `SENTIX_FINBERT_LABELS`: comma-separated 3-class logit order, default `positive,negative,neutral` (`ProsusAI/finbert` label mapping).
-  - `SENTIX_ONNX_INTRA_OP_THREADS`: optional integer >= `1` (default `1` or `2` for predictable low-jitter inference).
+  - `MONEYFLOW_ENGINE_MODE`: `"auto"` (default) | `"onnx"` | `"mock"`. Unknown values fail startup / enter `DEGRADED`.
+  - `MONEYFLOW_MODEL_PATH`: default `/models/finbert-int8.onnx`.
+  - `MONEYFLOW_VOCAB_PATH`: default `/models/vocab.txt`.
+  - `MONEYFLOW_FINBERT_LABELS`: comma-separated 3-class logit order, default `positive,negative,neutral` (`ProsusAI/finbert` label mapping).
+  - `MONEYFLOW_ONNX_INTRA_OP_THREADS`: optional integer >= `1` (default `1` or `2` for predictable low-jitter inference).
 - **Mode Semantics (Fail-Closed Guarantee):**
   - `mock`: uses deterministic `MockSentimentEngine` (`modelLoaded: true`, `status: "READY"` once config is valid).
-  - `onnx`: strictly requires both `SENTIX_MODEL_PATH` and `SENTIX_VOCAB_PATH` to exist and load cleanly into ONNX Runtime + WordPiece vocab. If either is missing, unreadable, or corrupt -> `is_ready() == false`, `HEALTH_CHECK_ACK` reports `status: "DEGRADED"`, `modelLoaded: false`, and `SCORE_EVENT` returns `ERROR` with `code: "MODEL_NOT_READY"` (fail-closed, zero trades).
-  - `auto`: if both `SENTIX_MODEL_PATH` and `SENTIX_VOCAB_PATH` exist on disk -> initializes `OnnxFinbertSentimentEngine` (if loading/validation fails, stay fail-closed `DEGRADED` + `MODEL_NOT_READY` — NEVER silently downgrade a broken ONNX file to `mock`). If only one of model or vocab exists on disk (or a broken symlink) -> fail-closed `DEGRADED` + `MODEL_NOT_READY`. Only when **both** paths are absent on disk does `auto` fall back to `MockSentimentEngine` (enabling clean CI execution without committing binary ONNX weights to Git).
+  - `onnx`: strictly requires both `MONEYFLOW_MODEL_PATH` and `MONEYFLOW_VOCAB_PATH` to exist and load cleanly into ONNX Runtime + WordPiece vocab. If either is missing, unreadable, or corrupt -> `is_ready() == false`, `HEALTH_CHECK_ACK` reports `status: "DEGRADED"`, `modelLoaded: false`, and `SCORE_EVENT` returns `ERROR` with `code: "MODEL_NOT_READY"` (fail-closed, zero trades).
+  - `auto`: if both `MONEYFLOW_MODEL_PATH` and `MONEYFLOW_VOCAB_PATH` exist on disk -> initializes `OnnxFinbertSentimentEngine` (if loading/validation fails, stay fail-closed `DEGRADED` + `MODEL_NOT_READY` — NEVER silently downgrade a broken ONNX file to `mock`). If only one of model or vocab exists on disk (or a broken symlink) -> fail-closed `DEGRADED` + `MODEL_NOT_READY`. Only when **both** paths are absent on disk does `auto` fall back to `MockSentimentEngine` (enabling clean CI execution without committing binary ONNX weights to Git).
 - **WordPiece Tokenizer & Tensor Contract (`OnnxFinbertSentimentEngine`):**
   - Loads standard BERT `vocab.txt` (1 token per line, 0-based token IDs, `[UNK]`, `[CLS]`, `[SEP]`, `[PAD]`).
   - Lowercases ASCII text, splits on whitespace and ASCII punctuation, greedily segments out-of-vocabulary words into WordPiece `##subwords` (emitting `[UNK]` when unmatchable or word exceeds 100 chars).
   - Wraps token sequence as `[CLS] tokens... [SEP]` truncated to max `512` tokens (`input_ids`, `attention_mask`, and optional `token_type_ids` if required by the loaded ONNX graph inputs, `int64`).
-  - Extracts `[1, 3]` output logits, applies numerically stable softmax (`max`-shifted `exp`), maps indices via `SENTIX_FINBERT_LABELS` so `positive + negative + neutral == 1.0` and `compositeScore = positive - negative` in `[-1.0, +1.0]`.
+  - Extracts `[1, 3]` output logits, applies numerically stable softmax (`max`-shifted `exp`), maps indices via `MONEYFLOW_FINBERT_LABELS` so `positive + negative + neutral == 1.0` and `compositeScore = positive - negative` in `[-1.0, +1.0]`.
 - **Runtime Loading & Build Flag (`Zero-Cost CI`):**
-  - `sentix-native` uses `ORT_API_MANUAL_INIT` and loads `libonnxruntime.so.1` (fallback `libonnxruntime.so`) dynamically via `dlopen()` on demand — searching next to the executable (`/proc/self/exe` parent) first, then the standard dynamic-loader path. Thus the daemon binary has zero hard link-time `.so` requirement on CI/mock hosts, while failing closed (`DEGRADED` / `MODEL_NOT_READY`) when ONNX inference is active without the shared library present. Production containers (`deploy/Dockerfile.native`) bundle `libonnxruntime*.so*` alongside `/usr/local/bin/sentix-native`.
-  - `CMakeLists.txt` exposes `option(SENTIX_ENABLE_ONNX "Enable ONNX Runtime C++ inference engine" ON)`. When `ON`, CMake discovers pre-installed `onnxruntime` OR downloads a pinned official Microsoft ONNX Runtime package (currently NuGet `Microsoft.ML.OnnxRuntime` with verified SHA-256, falling back cleanly from GitHub Releases when unavailable) via `FetchContent` and stages `libonnxruntime*.so*` in `build/native/`. When `OFF`, compiles purely with `MockSentimentEngine` (keeping `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wnon-virtual-dtor -Werror` 100 % clean).
+  - `moneyflow-native` uses `ORT_API_MANUAL_INIT` and loads `libonnxruntime.so.1` (fallback `libonnxruntime.so`) dynamically via `dlopen()` on demand — searching next to the executable (`/proc/self/exe` parent) first, then the standard dynamic-loader path. Thus the daemon binary has zero hard link-time `.so` requirement on CI/mock hosts, while failing closed (`DEGRADED` / `MODEL_NOT_READY`) when ONNX inference is active without the shared library present. Production containers (`deploy/Dockerfile.native`) bundle `libonnxruntime*.so*` alongside `/usr/local/bin/moneyflow-native`.
+  - `CMakeLists.txt` exposes `option(MONEYFLOW_ENABLE_ONNX "Enable ONNX Runtime C++ inference engine" ON)`. When `ON`, CMake discovers pre-installed `onnxruntime` OR downloads a pinned official Microsoft ONNX Runtime package (currently NuGet `Microsoft.ML.OnnxRuntime` with verified SHA-256, falling back cleanly from GitHub Releases when unavailable) via `FetchContent` and stages `libonnxruntime*.so*` in `build/native/`. When `OFF`, compiles purely with `MockSentimentEngine` (keeping `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wnon-virtual-dtor -Werror` 100 % clean).

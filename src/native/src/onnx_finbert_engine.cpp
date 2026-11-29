@@ -1,14 +1,14 @@
-// ONNX-FinBERT INT8 engine (specs/002 §7). Compiled only with SENTIX_ENABLE_ONNX=ON.
+// ONNX-FinBERT INT8 engine (specs/002 §7). Compiled only with MONEYFLOW_ENABLE_ONNX=ON.
 //
 // ORT_API_MANUAL_INIT: the ONNX Runtime C++ wrapper must not reference OrtGetApiBase() at static-init time. The
-// runtime library is dlopen()ed on demand and the API table is installed via Ort::InitApi(), so sentix-native starts
+// runtime library is dlopen()ed on demand and the API table is installed via Ort::InitApi(), so moneyflow-native starts
 // (and serves mock / fail-closed DEGRADED) even on hosts without libonnxruntime.so.
 #ifndef ORT_API_MANUAL_INIT
 #define ORT_API_MANUAL_INIT
 #endif
 #include <onnxruntime_cxx_api.h>
 
-#include "sentix/onnx_finbert_engine.hpp"
+#include "moneyflow/onnx_finbert_engine.hpp"
 
 #include <dlfcn.h>
 
@@ -20,7 +20,7 @@
 #include <system_error>
 #include <vector>
 
-namespace sentix::sentiment {
+namespace moneyflow::sentiment {
 namespace {
 
 namespace fs = std::filesystem;
@@ -53,7 +53,7 @@ enum class InputKind { InputIds, AttentionMask, TokenTypeIds };
 /// One ONNX Runtime environment per process (must outlive every session). Intentionally leaked so no static
 /// destruction order issue can tear it down while a session is alive. Call only after ensure_onnxruntime_loaded().
 Ort::Env& process_env() {
-    static Ort::Env* const env = new Ort::Env(ORT_LOGGING_LEVEL_WARNING, "sentix-native");
+    static Ort::Env* const env = new Ort::Env(ORT_LOGGING_LEVEL_WARNING, "moneyflow-native");
     return *env;
 }
 
@@ -279,4 +279,4 @@ SentimentScores OnnxFinbertSentimentEngine::score(std::string_view text) {
 
 bool OnnxFinbertSentimentEngine::uses_token_type_ids() const noexcept { return impl_ != nullptr && impl_->usesTokenTypeIds; }
 
-}  // namespace sentix::sentiment
+}  // namespace moneyflow::sentiment

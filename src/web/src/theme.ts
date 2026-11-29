@@ -1,6 +1,6 @@
 export type ThemePreference = 'system' | 'light' | 'dark'
 
-export const THEME_STORAGE_KEY = 'sentix-theme'
+export const THEME_STORAGE_KEY = 'moneyflow-theme'
 export const THEME_OPTIONS: ReadonlyArray<{ value: ThemePreference; label: string }> = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },

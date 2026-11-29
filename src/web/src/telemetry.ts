@@ -363,7 +363,7 @@ export async function postKillSwitchAction(
       cache: 'no-store',
       signal,
       headers: {
-        'X-SentiX-Confirm': confirmValue,
+        'X-MONEYflow-Confirm': confirmValue,
       },
     })
     let payload: unknown = null

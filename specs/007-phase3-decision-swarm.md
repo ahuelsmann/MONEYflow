@@ -4,11 +4,11 @@
 
 ## 1. Architectural Boundaries (Non-Negotiable)
 
-- **Zero Order Placement in Phase 3:** `tradingEnabled = false` throughout Phase 3. Every passed Fast-Path event flows through `SentiX.DecisionSwarm` and is evaluated in **Shadow Mode** against `SentiX.Risk` (`HardRiskManager`) using read-only account/quote telemetry (`tradingState`, portfolio state, `IMarketQuoteCache`), persisting rows in `decision_debates` and `risk_evaluations` with zero broker HTTP calls.
-- **`SentiX.DecisionSwarm` Isolation:** MUST reference only `SentiX.Domain` (+ framework/Microsoft.Extensions abstractions) and MUST NEVER reference `SentiX.Execution`, `SentiX.Risk`, or Alpaca trading endpoints.
-- **0 % AI in `SentiX.Risk`:** `SentiX.Risk` remains strictly untouched and 100 % branch- & line-covered.
+- **Zero Order Placement in Phase 3:** `tradingEnabled = false` throughout Phase 3. Every passed Fast-Path event flows through `MONEYflow.DecisionSwarm` and is evaluated in **Shadow Mode** against `MONEYflow.Risk` (`HardRiskManager`) using read-only account/quote telemetry (`tradingState`, portfolio state, `IMarketQuoteCache`), persisting rows in `decision_debates` and `risk_evaluations` with zero broker HTTP calls.
+- **`MONEYflow.DecisionSwarm` Isolation:** MUST reference only `MONEYflow.Domain` (+ framework/Microsoft.Extensions abstractions) and MUST NEVER reference `MONEYflow.Execution`, `MONEYflow.Risk`, or Alpaca trading endpoints.
+- **0 % AI in `MONEYflow.Risk`:** `MONEYflow.Risk` remains strictly untouched and 100 % branch- & line-covered.
 
-## 2. `SentiX.DecisionSwarm` Contract (`T-10`)
+## 2. `MONEYflow.DecisionSwarm` Contract (`T-10`)
 
 - **Configuration (`LlmOptions`):**
   - `LLM_FAST_PROVIDER` (`Llm:FastProvider`): `"openai_compatible"` (default) | `"anthropic"`
@@ -41,7 +41,7 @@
 ## 3. Host Shadow Pipeline & Read-Only Telemetry API (`T-12`)
 
 - **Pipeline Wiring (`MarketEventPipeline`):**
-  - Accepts optional `IShadowDecisionProcessor?` (wired in `SentiX.Host` cleanly without creating circular project references between `SentiX.Ingestion` and `SentiX.Risk`).
+  - Accepts optional `IShadowDecisionProcessor?` (wired in `MONEYflow.Host` cleanly without creating circular project references between `MONEYflow.Ingestion` and `MONEYflow.Risk`).
   - When `FastPathResult.PassToDecisionSwarm == true` and a shadow processor is registered:
     1. Query upcoming `scheduled_events` within 48 hours from `ScheduledEventStore` + current `MarketQuoteSnapshot?` from `IMarketQuoteCache`.
     2. Invoke `DecisionSwarmOrchestrator.EvaluateAsync(...)` and persist `DecisionDebateRow` into PostgreSQL `decision_debates`.

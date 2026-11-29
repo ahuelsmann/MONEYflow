@@ -4,10 +4,10 @@
 
 #include <nlohmann/json.hpp>
 
-#include "sentix/config.hpp"
+#include "moneyflow/config.hpp"
 #include "test_helpers.hpp"
 
-using namespace sentix::config;
+using namespace moneyflow::config;
 using nlohmann::json;
 
 namespace {
@@ -27,7 +27,7 @@ json minimal_universe() {
 }  // namespace
 
 TEST(Config, LoadsRepositoryUniverseJson) {
-    const auto cfg = load_universe_config(sentix::testing::universe_json_path());
+    const auto cfg = load_universe_config(moneyflow::testing::universe_json_path());
 
     EXPECT_EQ(cfg.version, 1);
     EXPECT_EQ(cfg.maxEquitiesWsSymbols, 30);
@@ -64,7 +64,7 @@ TEST(Config, AliasesAndTrustTierAreOptional) {
 }
 
 TEST(Config, MissingFileThrows) {
-    EXPECT_THROW((void)load_universe_config("/nonexistent/sentix/universe.json"), ConfigError);
+    EXPECT_THROW((void)load_universe_config("/nonexistent/moneyflow/universe.json"), ConfigError);
 }
 
 TEST(Config, InvalidJsonThrows) {

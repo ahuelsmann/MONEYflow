@@ -1,16 +1,16 @@
 #include <gtest/gtest.h>
 
-#include "sentix/config.hpp"
-#include "sentix/watchlist_matcher.hpp"
+#include "moneyflow/config.hpp"
+#include "moneyflow/watchlist_matcher.hpp"
 #include "test_helpers.hpp"
 
-using sentix::matching::contains_whole_word;
-using sentix::matching::WatchlistMatcher;
+using moneyflow::matching::contains_whole_word;
+using moneyflow::matching::WatchlistMatcher;
 using Strings = std::vector<std::string>;
 
 class WatchlistMatcherTest : public ::testing::Test {
 protected:
-    sentix::config::UniverseConfig cfg = sentix::config::load_universe_config(sentix::testing::universe_json_path());
+    moneyflow::config::UniverseConfig cfg = moneyflow::config::load_universe_config(moneyflow::testing::universe_json_path());
     WatchlistMatcher matcher{cfg};
 };
 
@@ -69,7 +69,7 @@ TEST_F(WatchlistMatcherTest, BenchmarkAndUnknownSymbolsDoNotMatch) {
 }
 
 TEST(WatchlistMatcherStandalone, EquityWithUnknownSectorHasNoEtf) {
-    sentix::config::UniverseConfig cfg;
+    moneyflow::config::UniverseConfig cfg;
     cfg.watchlist.push_back({"ACME", "UNKNOWN_SECTOR", {}});
     const WatchlistMatcher matcher(cfg);
     const auto r = matcher.match("ACME soars", {});

@@ -4,13 +4,13 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /source
 COPY src/native/ src/native/
-RUN cmake -S src/native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release -DSENTIX_BUILD_TESTS=OFF \
-    && cmake --build build/native --target sentix-native
+RUN cmake -S src/native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release -DMONEYFLOW_BUILD_TESTS=OFF \
+    && cmake --build build/native --target moneyflow-native
 
 FROM ubuntu:24.04 AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libssl3t64 libstdc++6 \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=build /source/build/native/sentix-native /usr/local/bin/sentix-native
+COPY --from=build /source/build/native/moneyflow-native /usr/local/bin/moneyflow-native
 COPY --from=build /source/build/native/libonnxruntime*.so* /usr/local/bin/
-ENTRYPOINT ["/usr/local/bin/sentix-native"]
+ENTRYPOINT ["/usr/local/bin/moneyflow-native"]

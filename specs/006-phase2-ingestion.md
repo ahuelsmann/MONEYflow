@@ -5,7 +5,7 @@
 ## 1. SEC EDGAR 8-K Collector (`SecEdgarCollector`)
 
 - **Configuration:**
-  - `SEC_USER_AGENT` (`Sec:UserAgent` / `SecOptions.UserAgent`): e.g. `"SentiX sentimentx.dev contact@example.com"`.
+  - `SEC_USER_AGENT` (`Sec:UserAgent` / `SecOptions.UserAgent`): e.g. `"MONEYflow sentimentx.dev contact@example.com"`.
   - `SEC_POLL_INTERVAL_SECONDS` (`Sec:PollIntervalSeconds`, default `30`).
   - If `UserAgent` is empty/whitespace (or `"disabled"`), **graceful skip**: log an informational message and exit without error.
 - **Compliance & Rate Limit:**
@@ -19,7 +19,7 @@
     - `source`: `"SEC_EDGAR"`
     - `author`: `"SEC EDGAR"`
     - `headline` / `summary` / `body`: sanitized filing title & item description
-  - Forwards through `IMarketEventPipeline.ProcessAsync(...)` (which runs `sentix-native` dedup + scoring + persists `market_events` / `fast_path_results`; **zero trades in Phase 2**).
+  - Forwards through `IMarketEventPipeline.ProcessAsync(...)` (which runs `moneyflow-native` dedup + scoring + persists `market_events` / `fast_path_results`; **zero trades in Phase 2**).
 
 ## 2. Finnhub Earnings & Macro Calendar Sync (`ScheduledEventsSyncWorker`)
 
@@ -43,7 +43,7 @@
     `MarketQuoteSnapshot(string Symbol, decimal BidPrice, decimal AskPrice, decimal MidPrice, double SpreadBps, DateTimeOffset TimestampUtc)`.
   - Processes Alpaca `"q"` (quote) messages where `S` = symbol, `bp` = bid price, `ap` = ask price, `t` = RFC3339 timestamp; ignores invalid/non-positive quotes safely.
 
-## 4. Host Health & Phase Status (`SentiX.Host`)
+## 4. Host Health & Phase Status (`MONEYflow.Host`)
 
 - `/health` reports:
   - `status: "ok"`

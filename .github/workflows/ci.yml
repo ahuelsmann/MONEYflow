@@ -1,4 +1,4 @@
-name: SentiX Linux CI
+name: MONEYflow Linux CI
 
 on:
   push:
@@ -23,15 +23,15 @@ jobs:
 
       - name: Configure, build & test src/native
         run: |
-          cmake -S src/native -B build/native -DCMAKE_BUILD_TYPE=Release -DSENTIX_WERROR=ON
+          cmake -S src/native -B build/native -DCMAKE_BUILD_TYPE=Release -DMONEYFLOW_WERROR=ON
           cmake --build build/native -j
           ctest --test-dir build/native --output-on-failure
 
-      - name: Upload sentix-native artifact
+      - name: Upload moneyflow-native artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sentix-native-linux
-          path: build/native/sentix-native
+          name: moneyflow-native-linux
+          path: build/native/moneyflow-native
           if-no-files-found: error
 
   dotnet:
@@ -60,27 +60,27 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Download sentix-native artifact
+      - name: Download moneyflow-native artifact
         uses: actions/download-artifact@v4
         with:
-          name: sentix-native-linux
+          name: moneyflow-native-linux
           path: build/native
 
-      - name: Build & test SentiX.slnx (incl. live sentix-native IPC & Postgres 17 E2E)
+      - name: Build & test MONEYflow.slnx (incl. live moneyflow-native IPC & Postgres 17 E2E)
         env:
-          SENTIX_NATIVE_BIN: ${{ github.workspace }}/build/native/sentix-native
-          SENTIX_TEST_POSTGRES_HOST: 127.0.0.1
-          SENTIX_TEST_POSTGRES_PORT: 5432
-          SENTIX_TEST_POSTGRES_USER: postgres
-          SENTIX_TEST_POSTGRES_PASSWORD: postgres
+          MONEYFLOW_NATIVE_BIN: ${{ github.workspace }}/build/native/moneyflow-native
+          MONEYFLOW_TEST_POSTGRES_HOST: 127.0.0.1
+          MONEYFLOW_TEST_POSTGRES_PORT: 5432
+          MONEYFLOW_TEST_POSTGRES_USER: postgres
+          MONEYFLOW_TEST_POSTGRES_PASSWORD: postgres
         run: |
-          chmod +x build/native/sentix-native
-          dotnet build SentiX.slnx -c Release
-          dotnet test SentiX.slnx -c Release --no-build --logger "console;verbosity=normal"
+          chmod +x build/native/moneyflow-native
+          dotnet build MONEYflow.slnx -c Release
+          dotnet test MONEYflow.slnx -c Release --no-build --logger "console;verbosity=normal"
 
-      - name: Enforce 100% branch & line coverage on SentiX.Risk
+      - name: Enforce 100% branch & line coverage on MONEYflow.Risk
         run: |
-          dotnet test tests/SentiX.Risk.Tests/SentiX.Risk.Tests.csproj -c Release --no-build --collect:"XPlat Code Coverage" --results-directory TestResults/RiskCoverage
+          dotnet test tests/MONEYflow.Risk.Tests/MONEYflow.Risk.Tests.csproj -c Release --no-build --collect:"XPlat Code Coverage" --results-directory TestResults/RiskCoverage
           python3 -c '
           import glob, sys, xml.etree.ElementTree as ET
           files = glob.glob("TestResults/RiskCoverage/**/coverage.cobertura.xml", recursive=True)
@@ -88,14 +88,14 @@ jobs:
           roots = [ET.parse(f).getroot() for f in files]
           min_branch = min(float(r.attrib["branch-rate"]) for r in roots)
           min_line = min(float(r.attrib["line-rate"]) for r in roots)
-          print(f"SentiX.Risk min branch-rate: {min_branch:.4f}, line-rate: {min_line:.4f}")
+          print(f"MONEYflow.Risk min branch-rate: {min_branch:.4f}, line-rate: {min_line:.4f}")
           sys.exit(0 if min_branch >= 1.0 and min_line >= 1.0 else 1)
           '
 
       - name: Verify production Linux Docker images
         run: |
-          docker build -f deploy/Dockerfile.native -t sentix-native:ci .
-          docker build -f deploy/Dockerfile.host -t sentix-host:ci .
+          docker build -f deploy/Dockerfile.native -t moneyflow-native:ci .
+          docker build -f deploy/Dockerfile.host -t moneyflow-host:ci .
 
   web:
     name: React Web Dashboard

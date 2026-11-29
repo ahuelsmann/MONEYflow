@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-namespace sentix::testing::onnx {
+namespace moneyflow::testing::onnx {
 
 class Proto {
 public:
@@ -134,7 +134,7 @@ inline std::string tiny_finbert_model(const TinyFinbertSpec& spec = {}) {
     graph.message_field(1, node("Cast", {counted}, {"mask_float"}, {int_attribute("to", 1 /* FLOAT */)}));
     graph.message_field(1, node("ReduceSum", {"mask_float"}, {"token_count"}, {int_attribute("keepdims", 1)}));
     graph.message_field(1, node("Mul", {"token_count", "weights"}, {"logits"}));
-    graph.bytes_field(2, "sentix_tiny_finbert");
+    graph.bytes_field(2, "moneyflow_tiny_finbert");
     graph.message_field(5, initializer<float>("weights", kFloat, spec.weights));
     graph.message_field(5, initializer<std::int64_t>("zero_int64", kInt64, {0}));
     graph.message_field(11, value_info(spec.firstInputName, spec.firstInputType, sequence));
@@ -149,8 +149,8 @@ inline std::string tiny_finbert_model(const TinyFinbertSpec& spec = {}) {
     Proto opset;
     opset.bytes_field(1, "").varint_field(2, 13U);
     Proto model;
-    model.varint_field(1, 8U /* IR version 8 */).bytes_field(2, "sentix-tests").message_field(7, graph).message_field(8, opset);
+    model.varint_field(1, 8U /* IR version 8 */).bytes_field(2, "moneyflow-tests").message_field(7, graph).message_field(8, opset);
     return model.bytes();
 }
 
-}  // namespace sentix::testing::onnx
+}  // namespace moneyflow::testing::onnx

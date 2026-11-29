@@ -1,11 +1,11 @@
-#include "sentix/scoring_pipeline.hpp"
+#include "moneyflow/scoring_pipeline.hpp"
 
 #include <cmath>
 
-#include "sentix/hashing.hpp"
-#include "sentix/text_cleaner.hpp"
+#include "moneyflow/hashing.hpp"
+#include "moneyflow/text_cleaner.hpp"
 
-namespace sentix::pipeline {
+namespace moneyflow::pipeline {
 namespace {
 
 using nlohmann::json;
@@ -166,4 +166,4 @@ ScoreResult ScoringPipeline::score(const MarketEvent& event, dedup::Clock::time_
     return finish(std::nullopt);
 }
 
-}  // namespace sentix::pipeline
+}  // namespace moneyflow::pipeline

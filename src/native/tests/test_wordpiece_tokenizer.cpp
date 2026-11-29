@@ -5,11 +5,11 @@
 #include <string>
 #include <vector>
 
-#include "sentix/wordpiece_tokenizer.hpp"
+#include "moneyflow/wordpiece_tokenizer.hpp"
 #include "test_helpers.hpp"
 
-using sentix::tokenizer::TokenizerError;
-using sentix::tokenizer::WordPieceTokenizer;
+using moneyflow::tokenizer::TokenizerError;
+using moneyflow::tokenizer::WordPieceTokenizer;
 using Strings = std::vector<std::string>;
 using Ids = std::vector<std::int64_t>;
 
@@ -59,7 +59,7 @@ TEST(WordPieceTokenizer, DuplicateTokensKeepFirstId) {
 }
 
 TEST(WordPieceTokenizer, LoadsFromFile) {
-    sentix::testing::TempDir dir;
+    moneyflow::testing::TempDir dir;
     const auto path = dir.write("vocab.txt", kVocab);
     const auto tok = WordPieceTokenizer::from_file(path);
     EXPECT_EQ(tok.vocab_size(), 20U);
@@ -67,7 +67,7 @@ TEST(WordPieceTokenizer, LoadsFromFile) {
 }
 
 TEST(WordPieceTokenizer, FromFileFailsForMissingOrInvalidFiles) {
-    sentix::testing::TempDir dir;
+    moneyflow::testing::TempDir dir;
     EXPECT_THROW(static_cast<void>(WordPieceTokenizer::from_file(dir.path() / "missing.txt")), TokenizerError);
     EXPECT_THROW(static_cast<void>(WordPieceTokenizer::from_file(dir.path())), TokenizerError);  // directory
     const auto corrupt = dir.write("corrupt.txt", std::string("\x7f" "ELF\x02\x01\x01\0\0\0", 10));
@@ -133,7 +133,7 @@ TEST(WordPieceTokenizer, EncodeCapsAtDefault512Tokens) {
         text += "apple beats ";
     }
     const auto enc = tok.encode(text);
-    ASSERT_EQ(enc.inputIds.size(), sentix::tokenizer::kMaxSequenceLength);
+    ASSERT_EQ(enc.inputIds.size(), moneyflow::tokenizer::kMaxSequenceLength);
     EXPECT_EQ(enc.inputIds.front(), tok.cls_id());
     EXPECT_EQ(enc.inputIds.back(), tok.sep_id());
     EXPECT_EQ(enc.attentionMask.size(), 512U);

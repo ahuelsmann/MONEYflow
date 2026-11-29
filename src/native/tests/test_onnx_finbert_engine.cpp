@@ -1,4 +1,4 @@
-// Real ONNX Runtime end-to-end tests (compiled only with SENTIX_ENABLE_ONNX=ON). Tiny FinBERT-shaped graphs are
+// Real ONNX Runtime end-to-end tests (compiled only with MONEYFLOW_ENABLE_ONNX=ON). Tiny FinBERT-shaped graphs are
 // generated in memory (onnx_test_model.hpp), written to a temp dir and run through Ort::Session.
 #include <gtest/gtest.h>
 
@@ -12,19 +12,19 @@
 #include <nlohmann/json.hpp>
 
 #include "onnx_test_model.hpp"
-#include "sentix/engine_factory.hpp"
-#include "sentix/finbert_postprocess.hpp"
-#include "sentix/onnx_finbert_engine.hpp"
-#include "sentix/protocol.hpp"
+#include "moneyflow/engine_factory.hpp"
+#include "moneyflow/finbert_postprocess.hpp"
+#include "moneyflow/onnx_finbert_engine.hpp"
+#include "moneyflow/protocol.hpp"
 #include "test_helpers.hpp"
 
 using nlohmann::json;
-using sentix::finbert::Label;
-using sentix::finbert::LabelOrder;
-using sentix::sentiment::OnnxFinbertOptions;
-using sentix::sentiment::OnnxFinbertSentimentEngine;
-using sentix::testing::onnx::TinyFinbertSpec;
-using sentix::testing::onnx::tiny_finbert_model;
+using moneyflow::finbert::Label;
+using moneyflow::finbert::LabelOrder;
+using moneyflow::sentiment::OnnxFinbertOptions;
+using moneyflow::sentiment::OnnxFinbertSentimentEngine;
+using moneyflow::testing::onnx::TinyFinbertSpec;
+using moneyflow::testing::onnx::tiny_finbert_model;
 
 namespace {
 
@@ -33,7 +33,7 @@ constexpr const char* kVocab = "[PAD]\n[UNK]\n[CLS]\n[SEP]\napple\nbeat\n##s\nre
 
 class OnnxEngineTest : public ::testing::Test {
 protected:
-    sentix::testing::TempDir dir;
+    moneyflow::testing::TempDir dir;
     std::filesystem::path vocab = dir.write("vocab.txt", kVocab);
 
     std::filesystem::path write_model(const TinyFinbertSpec& spec, const std::string& name = "finbert-int8.onnx") const {
@@ -48,12 +48,12 @@ protected:
     }
 
     /// Scores the tiny graph yields for `tokenCount` tokens: logits = tokenCount * weights (float math, as in ORT).
-    static sentix::sentiment::SentimentScores expected(float tokenCount, const TinyFinbertSpec& spec, const LabelOrder& order) {
+    static moneyflow::sentiment::SentimentScores expected(float tokenCount, const TinyFinbertSpec& spec, const LabelOrder& order) {
         const std::array<float, 3> logits{tokenCount * spec.weights[0], tokenCount * spec.weights[1], tokenCount * spec.weights[2]};
-        return sentix::finbert::scores_from_logits(logits, order);
+        return moneyflow::finbert::scores_from_logits(logits, order);
     }
 
-    static void expect_scores_near(const sentix::sentiment::SentimentScores& actual, const sentix::sentiment::SentimentScores& want) {
+    static void expect_scores_near(const moneyflow::sentiment::SentimentScores& actual, const moneyflow::sentiment::SentimentScores& want) {
         EXPECT_NEAR(actual.positive, want.positive, 1e-6);
         EXPECT_NEAR(actual.negative, want.negative, 1e-6);
         EXPECT_NEAR(actual.neutral, want.neutral, 1e-6);
@@ -66,8 +66,8 @@ protected:
 }  // namespace
 
 TEST(OnnxRuntimeLoader, LoadsBundledRuntime) {
-    EXPECT_TRUE(sentix::engine::onnx_support_compiled());
-    const auto failure = sentix::sentiment::ensure_onnxruntime_loaded();
+    EXPECT_TRUE(moneyflow::engine::onnx_support_compiled());
+    const auto failure = moneyflow::sentiment::ensure_onnxruntime_loaded();
     EXPECT_FALSE(failure.has_value()) << failure.value_or("");
 }
 
@@ -80,12 +80,12 @@ TEST_F(OnnxEngineTest, RunsRealInferenceEndToEnd) {
 
     // [CLS] apple beat ##s [SEP] -> 5 tokens -> logits {2.0, -1.0, 0.5}.
     const auto scores = engine.score("Apple beats");
-    expect_scores_near(scores, expected(5.0F, spec, sentix::finbert::kDefaultLabelOrder));
+    expect_scores_near(scores, expected(5.0F, spec, moneyflow::finbert::kDefaultLabelOrder));
     EXPECT_GT(scores.compositeScore, 0.55);
 
     // [CLS] [SEP] only -> 2 tokens. Unknown words still count as one [UNK] token each.
-    expect_scores_near(engine.score(""), expected(2.0F, spec, sentix::finbert::kDefaultLabelOrder));
-    expect_scores_near(engine.score("zzz qqq"), expected(4.0F, spec, sentix::finbert::kDefaultLabelOrder));
+    expect_scores_near(engine.score(""), expected(2.0F, spec, moneyflow::finbert::kDefaultLabelOrder));
+    expect_scores_near(engine.score("zzz qqq"), expected(4.0F, spec, moneyflow::finbert::kDefaultLabelOrder));
 }
 
 TEST_F(OnnxEngineTest, IsDeterministicAcrossCalls) {
@@ -117,14 +117,14 @@ TEST_F(OnnxEngineTest, FeedsTokenTypeIdsWhenGraphDeclaresThem) {
     OnnxFinbertSentimentEngine engine(options_for(write_model(spec)));
     EXPECT_TRUE(engine.uses_token_type_ids());
     // token_type_ids are all zero, so attention_mask + token_type_ids still sums to the token count.
-    expect_scores_near(engine.score("Apple beats"), expected(5.0F, spec, sentix::finbert::kDefaultLabelOrder));
+    expect_scores_near(engine.score("Apple beats"), expected(5.0F, spec, moneyflow::finbert::kDefaultLabelOrder));
 }
 
 TEST_F(OnnxEngineTest, AcceptsDynamicClassDimensionWithThreeLogits) {
     TinyFinbertSpec spec;
     spec.dynamicClassDim = true;
     OnnxFinbertSentimentEngine engine(options_for(write_model(spec)));
-    expect_scores_near(engine.score("Apple"), expected(3.0F, spec, sentix::finbert::kDefaultLabelOrder));
+    expect_scores_near(engine.score("Apple"), expected(3.0F, spec, moneyflow::finbert::kDefaultLabelOrder));
 }
 
 TEST_F(OnnxEngineTest, TruncatesToMaxSequenceLength) {
@@ -132,14 +132,14 @@ TEST_F(OnnxEngineTest, TruncatesToMaxSequenceLength) {
     auto options = options_for(write_model(spec));
     options.maxSequenceLength = 4;
     OnnxFinbertSentimentEngine engine(options);
-    expect_scores_near(engine.score("Apple beats record demand apple apple"), expected(4.0F, spec, sentix::finbert::kDefaultLabelOrder));
+    expect_scores_near(engine.score("Apple beats record demand apple apple"), expected(4.0F, spec, moneyflow::finbert::kDefaultLabelOrder));
 
     std::string longText;
     for (int i = 0; i < 1000; ++i) {
         longText += "apple ";
     }
     OnnxFinbertSentimentEngine full(options_for(write_model(spec, "full.onnx")));
-    expect_scores_near(full.score(longText), expected(512.0F, spec, sentix::finbert::kDefaultLabelOrder));
+    expect_scores_near(full.score(longText), expected(512.0F, spec, moneyflow::finbert::kDefaultLabelOrder));
 }
 
 TEST_F(OnnxEngineTest, HonoursIntraOpThreads) {
@@ -174,7 +174,7 @@ TEST_F(OnnxEngineTest, RejectsInvalidModelsAndVocab) {
     // input_ids with the wrong element type.
     {
         TinyFinbertSpec spec;
-        spec.firstInputType = sentix::testing::onnx::kFloat;
+        spec.firstInputType = moneyflow::testing::onnx::kFloat;
         EXPECT_ANY_THROW(OnnxFinbertSentimentEngine(options_for(write_model(spec, "float_ids.onnx"))));
     }
     // Statically declared 2-class output.
@@ -206,22 +206,22 @@ TEST_F(OnnxEngineTest, RejectsInvalidModelsAndVocab) {
 // ---------------------------------------------------------------- factory + RequestHandler with a real ONNX graph
 
 TEST_F(OnnxEngineTest, AutoModeWithValidFilesSelectsOnnxEngine) {
-    sentix::engine::EngineSettings settings;
-    settings.mode = sentix::engine::EngineMode::Auto;
+    moneyflow::engine::EngineSettings settings;
+    settings.mode = moneyflow::engine::EngineMode::Auto;
     settings.modelPath = write_model({});
     settings.vocabPath = vocab;
-    const auto selection = sentix::engine::create_sentiment_engine(settings);
+    const auto selection = moneyflow::engine::create_sentiment_engine(settings);
     ASSERT_TRUE(selection.ready()) << selection.description;
     EXPECT_EQ(selection.engine->name(), "onnx-finbert-int8");
     EXPECT_NE(selection.description.find("labels positive,negative,neutral"), std::string::npos) << selection.description;
 }
 
 TEST_F(OnnxEngineTest, OnnxModeWithValidFilesSelectsOnnxEngine) {
-    sentix::engine::EngineSettings settings;
-    settings.mode = sentix::engine::EngineMode::Onnx;
+    moneyflow::engine::EngineSettings settings;
+    settings.mode = moneyflow::engine::EngineMode::Onnx;
     settings.modelPath = write_model({});
     settings.vocabPath = vocab;
-    const auto selection = sentix::engine::create_sentiment_engine(settings);
+    const auto selection = moneyflow::engine::create_sentiment_engine(settings);
     ASSERT_TRUE(selection.ready()) << selection.description;
     EXPECT_EQ(selection.engine->name(), "onnx-finbert-int8");
 }
@@ -229,36 +229,36 @@ TEST_F(OnnxEngineTest, OnnxModeWithValidFilesSelectsOnnxEngine) {
 TEST_F(OnnxEngineTest, AutoModeWithStructurallyInvalidGraphFailsClosed) {
     TinyFinbertSpec spec;
     spec.firstInputName = "pixel_values";
-    sentix::engine::EngineSettings settings;
-    settings.mode = sentix::engine::EngineMode::Auto;
+    moneyflow::engine::EngineSettings settings;
+    settings.mode = moneyflow::engine::EngineMode::Auto;
     settings.modelPath = write_model(spec);
     settings.vocabPath = vocab;
-    const auto selection = sentix::engine::create_sentiment_engine(settings);
+    const auto selection = moneyflow::engine::create_sentiment_engine(settings);
     EXPECT_FALSE(selection.ready());
     EXPECT_EQ(selection.engine->name(), "unavailable");
     EXPECT_NE(selection.description.find("pixel_values"), std::string::npos) << selection.description;
 }
 
 TEST_F(OnnxEngineTest, RequestHandlerServesOnnxScoresAndReportsReady) {
-    sentix::testing::FakeClocks fake;
-    const auto configPath = dir.write("universe.json", sentix::testing::read_file(sentix::testing::universe_json_path()));
+    moneyflow::testing::FakeClocks fake;
+    const auto configPath = dir.write("universe.json", moneyflow::testing::read_file(moneyflow::testing::universe_json_path()));
 
-    sentix::engine::EngineSettings settings;
-    settings.mode = sentix::engine::EngineMode::Onnx;
+    moneyflow::engine::EngineSettings settings;
+    settings.mode = moneyflow::engine::EngineMode::Onnx;
     settings.modelPath = write_model({});
     settings.vocabPath = vocab;
-    auto selection = sentix::engine::create_sentiment_engine(settings);
+    auto selection = moneyflow::engine::create_sentiment_engine(settings);
     ASSERT_TRUE(selection.ready()) << selection.description;
 
-    sentix::protocol::RequestHandler handler(configPath, std::move(selection.engine), fake.clocks());
+    moneyflow::protocol::RequestHandler handler(configPath, std::move(selection.engine), fake.clocks());
     ASSERT_TRUE(handler.load_initial_config());
 
-    const auto health = json::parse(handler.handle(sentix::testing::envelope("HEALTH_CHECK").dump()));
+    const auto health = json::parse(handler.handle(moneyflow::testing::envelope("HEALTH_CHECK").dump()));
     EXPECT_EQ(health.at("payload").at("status"), "READY");
     EXPECT_EQ(health.at("payload").at("modelLoaded"), true);
 
     const auto response = json::parse(handler.handle(
-        sentix::testing::envelope("SCORE_EVENT", sentix::testing::market_event("evt_onnx", "Apple beats record demand", "", "",
+        moneyflow::testing::envelope("SCORE_EVENT", moneyflow::testing::market_event("evt_onnx", "Apple beats record demand", "", "",
                                                                                 "ALPACA_BENZINGA", "Benzinga", json::array({"AAPL"})))
             .dump()));
     ASSERT_EQ(response.at("type"), "SCORE_EVENT_RESULT") << response.dump();

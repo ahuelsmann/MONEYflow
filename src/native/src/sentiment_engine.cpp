@@ -1,12 +1,12 @@
-#include "sentix/sentiment_engine.hpp"
+#include "moneyflow/sentiment_engine.hpp"
 
 #include <array>
 #include <stdexcept>
 #include <string>
 
-#include "sentix/text_cleaner.hpp"
+#include "moneyflow/text_cleaner.hpp"
 
-namespace sentix::sentiment {
+namespace moneyflow::sentiment {
 namespace {
 
 constexpr std::array<std::string_view, 40> kPositive{
@@ -76,4 +76,4 @@ SentimentScores UnavailableSentimentEngine::score(std::string_view /*text*/) {
     throw std::logic_error("sentiment engine unavailable: " + reason_);
 }
 
-}  // namespace sentix::sentiment
+}  // namespace moneyflow::sentiment

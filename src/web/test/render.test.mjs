@@ -19,7 +19,7 @@ const ts = '2026-06-04T12:00:00Z'
 let ui
 
 before(async () => {
-  const outfile = join(mkdtempSync(join(tmpdir(), 'sentix-render-')), 'entry.mjs')
+  const outfile = join(mkdtempSync(join(tmpdir(), 'moneyflow-render-')), 'entry.mjs')
   await build({
     entryPoints: [join(webRoot, 'test', 'render-entry.tsx')],
     outfile,
@@ -65,7 +65,7 @@ const telemetry = {
 }
 
 test('theme helpers normalize, persist and resolve System | Light | Dark', () => {
-  assert.equal(THEME_STORAGE_KEY, 'sentix-theme')
+  assert.equal(THEME_STORAGE_KEY, 'moneyflow-theme')
   assert.equal(normalizeThemePreference('weird'), 'system')
   assert.equal(normalizeThemePreference(null), 'system')
   for (const pref of ['system', 'light', 'dark']) assert.equal(normalizeThemePreference(pref), pref)
@@ -79,7 +79,7 @@ test('theme helpers normalize, persist and resolve System | Light | Dark', () =>
   const storage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) }
   assert.equal(readStoredTheme(storage), 'system')
   writeStoredTheme('dark', storage)
-  assert.equal(store.get('sentix-theme'), 'dark')
+  assert.equal(store.get('moneyflow-theme'), 'dark')
   assert.equal(readStoredTheme(storage), 'dark')
   assert.equal(readStoredTheme({ getItem: () => { throw new Error('blocked') } }), 'system')
 
@@ -92,14 +92,14 @@ test('theme helpers normalize, persist and resolve System | Light | Dark', () =>
 
 test('index.html pre-hydrates the stored theme and keeps the Shadow Dashboard title', () => {
   const html = readFileSync(join(webRoot, 'index.html'), 'utf8')
-  assert.match(html, /<title>SentiX · Shadow Dashboard<\/title>/)
-  assert.match(html, /localStorage\.getItem\('sentix-theme'\)/)
+  assert.match(html, /<title>MONEYflow · Shadow Dashboard<\/title>/)
+  assert.match(html, /localStorage\.getItem\('moneyflow-theme'\)/)
   assert.match(html, /setAttribute\('data-theme'/)
 })
 
 test('header renders title, v0.5.0 badge, Shadow/Paper pill and host state', () => {
   const loading = ui.renderApp()
-  assert.match(loading, /<h1[^>]*>SentiX — Shadow Dashboard<\/h1>/)
+  assert.match(loading, /<h1[^>]*>MONEYflow — Shadow Dashboard<\/h1>/)
   assert.match(loading, /v0\.5\.0/)
   assert.match(loading, /Shadow \/ Paper Only/)
   assert.match(loading, /Checking host/)
@@ -134,8 +134,8 @@ test('theme toggle group exposes System | Light | Dark with the active preferenc
 test('light and dark Fluent themes both render the shell', () => {
   const light = ui.renderShell({}, false)
   const dark = ui.renderShell({}, true)
-  assert.match(light, /SentiX — Shadow Dashboard/)
-  assert.match(dark, /SentiX — Shadow Dashboard/)
+  assert.match(light, /MONEYflow — Shadow Dashboard/)
+  assert.match(dark, /MONEYflow — Shadow Dashboard/)
 })
 
 test('tabs organize telemetry with zero data loss', () => {

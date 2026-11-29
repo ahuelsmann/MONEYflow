@@ -2,10 +2,10 @@
 
 #include <cmath>
 
-#include "sentix/sentiment_engine.hpp"
+#include "moneyflow/sentiment_engine.hpp"
 
-using sentix::sentiment::MockSentimentEngine;
-using sentix::sentiment::SentimentScores;
+using moneyflow::sentiment::MockSentimentEngine;
+using moneyflow::sentiment::SentimentScores;
 
 namespace {
 

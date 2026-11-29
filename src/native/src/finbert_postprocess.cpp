@@ -1,13 +1,13 @@
-#include "sentix/finbert_postprocess.hpp"
+#include "moneyflow/finbert_postprocess.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
 
-#include "sentix/text_cleaner.hpp"
+#include "moneyflow/text_cleaner.hpp"
 
-namespace sentix::finbert {
+namespace moneyflow::finbert {
 
 std::string_view to_string(Label label) noexcept {
     switch (label) {
@@ -40,15 +40,15 @@ LabelOrder parse_label_order(std::string_view csv) {
         } else if (entry == "neutral") {
             label = Label::Neutral;
         } else {
-            throw std::invalid_argument("SENTIX_FINBERT_LABELS: unknown label '" + entry +
+            throw std::invalid_argument("MONEYFLOW_FINBERT_LABELS: unknown label '" + entry +
                                         "' (expected a permutation of positive,negative,neutral)");
         }
         if (count >= order.size()) {
-            throw std::invalid_argument("SENTIX_FINBERT_LABELS: expected exactly 3 labels");
+            throw std::invalid_argument("MONEYFLOW_FINBERT_LABELS: expected exactly 3 labels");
         }
         const auto slot = static_cast<std::size_t>(label);
         if (seen[slot]) {
-            throw std::invalid_argument("SENTIX_FINBERT_LABELS: duplicate label '" + entry + "'");
+            throw std::invalid_argument("MONEYFLOW_FINBERT_LABELS: duplicate label '" + entry + "'");
         }
         seen[slot] = true;
         order[count] = label;
@@ -61,7 +61,7 @@ LabelOrder parse_label_order(std::string_view csv) {
     }
 
     if (count != order.size()) {
-        throw std::invalid_argument("SENTIX_FINBERT_LABELS: expected exactly 3 labels");
+        throw std::invalid_argument("MONEYFLOW_FINBERT_LABELS: expected exactly 3 labels");
     }
     return order;
 }
@@ -118,4 +118,4 @@ sentiment::SentimentScores scores_from_logits(const std::array<float, 3>& logits
     return scores;
 }
 
-}  // namespace sentix::finbert
+}  // namespace moneyflow::finbert

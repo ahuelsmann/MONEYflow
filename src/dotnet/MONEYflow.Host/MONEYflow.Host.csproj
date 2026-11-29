@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <Version>0.5.0</Version>
+        <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    </PropertyGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="MONEYflow.Integration.Tests" />
+        <ProjectReference Include="../MONEYflow.Execution/MONEYflow.Execution.csproj" />
+        <ProjectReference Include="../MONEYflow.Ingestion/MONEYflow.Ingestion.csproj" />
+        <Content Include="../../../config/universe.json" Link="config/universe.json"
+            CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+</Project>

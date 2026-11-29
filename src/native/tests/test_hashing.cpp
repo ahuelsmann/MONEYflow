@@ -2,9 +2,9 @@
 
 #include <regex>
 
-#include "sentix/hashing.hpp"
+#include "moneyflow/hashing.hpp"
 
-using namespace sentix::hashing;
+using namespace moneyflow::hashing;
 
 TEST(Hashing, Sha256KnownVectors) {
     EXPECT_EQ(sha256_hex(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");

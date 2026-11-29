@@ -1,13 +1,13 @@
-#include "sentix/hashing.hpp"
+#include "moneyflow/hashing.hpp"
 
 #include <array>
 #include <stdexcept>
 
 #include <openssl/evp.h>
 
-#include "sentix/text_cleaner.hpp"
+#include "moneyflow/text_cleaner.hpp"
 
-namespace sentix::hashing {
+namespace moneyflow::hashing {
 
 std::string sha256_hex(std::string_view data) {
     std::array<unsigned char, EVP_MAX_MD_SIZE> digest{};
@@ -30,4 +30,4 @@ std::string dedup_hash(std::string_view effectiveText) {
     return "sha256:" + sha256_hex(text::normalize_for_dedup(effectiveText));
 }
 
-}  // namespace sentix::hashing
+}  // namespace moneyflow::hashing

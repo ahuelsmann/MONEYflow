@@ -10,15 +10,15 @@
 
 #include <nlohmann/json.hpp>
 
-#include "sentix/engine_factory.hpp"
-#include "sentix/protocol.hpp"
+#include "moneyflow/engine_factory.hpp"
+#include "moneyflow/protocol.hpp"
 #include "test_helpers.hpp"
 
 using nlohmann::json;
-using sentix::engine::EngineMode;
-using sentix::engine::EngineSettings;
-using sentix::testing::envelope;
-using sentix::testing::market_event;
+using moneyflow::engine::EngineMode;
+using moneyflow::engine::EngineSettings;
+using moneyflow::testing::envelope;
+using moneyflow::testing::market_event;
 
 namespace {
 
@@ -32,7 +32,7 @@ EngineSettings settings_for(EngineMode mode, const std::filesystem::path& model,
     return settings;
 }
 
-void expect_unavailable(const sentix::engine::EngineSelection& selection) {
+void expect_unavailable(const moneyflow::engine::EngineSelection& selection) {
     ASSERT_NE(selection.engine, nullptr);
     EXPECT_FALSE(selection.ready());
     EXPECT_FALSE(selection.engine->is_ready());
@@ -40,7 +40,7 @@ void expect_unavailable(const sentix::engine::EngineSelection& selection) {
     EXPECT_NE(selection.description.find("UNAVAILABLE"), std::string::npos) << selection.description;
 }
 
-void expect_mock(const sentix::engine::EngineSelection& selection) {
+void expect_mock(const moneyflow::engine::EngineSelection& selection) {
     ASSERT_NE(selection.engine, nullptr);
     EXPECT_TRUE(selection.ready());
     EXPECT_EQ(selection.engine->name(), "mock-lexicon-v1");
@@ -49,104 +49,104 @@ void expect_mock(const sentix::engine::EngineSelection& selection) {
 }  // namespace
 
 TEST(EngineFactory, MockModeAlwaysUsesMockEvenWithoutModelFiles) {
-    sentix::testing::TempDir dir;
-    expect_mock(sentix::engine::create_sentiment_engine(settings_for(EngineMode::Mock, dir.path() / "none.onnx", dir.path() / "none.txt")));
+    moneyflow::testing::TempDir dir;
+    expect_mock(moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Mock, dir.path() / "none.onnx", dir.path() / "none.txt")));
 }
 
 TEST(EngineFactory, AutoWithoutModelFilesFallsBackToMock) {
-    sentix::testing::TempDir dir;
+    moneyflow::testing::TempDir dir;
     const auto selection =
-        sentix::engine::create_sentiment_engine(settings_for(EngineMode::Auto, dir.path() / "none.onnx", dir.path() / "none.txt"));
+        moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Auto, dir.path() / "none.onnx", dir.path() / "none.txt"));
     expect_mock(selection);
     EXPECT_NE(selection.description.find("auto"), std::string::npos);
 }
 
 TEST(EngineFactory, AutoWithCorruptModelFailsClosedInsteadOfMock) {
-    sentix::testing::TempDir dir;
+    moneyflow::testing::TempDir dir;
     const auto model = dir.write("finbert-int8.onnx", "definitely not an ONNX protobuf");
     const auto vocab = dir.write("vocab.txt", kVocab);
-    const auto selection = sentix::engine::create_sentiment_engine(settings_for(EngineMode::Auto, model, vocab));
+    const auto selection = moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Auto, model, vocab));
     expect_unavailable(selection);
     EXPECT_NE(selection.engine->name(), "mock-lexicon-v1");
 }
 
 TEST(EngineFactory, AutoWithCorruptVocabFailsClosed) {
-    sentix::testing::TempDir dir;
+    moneyflow::testing::TempDir dir;
     const auto model = dir.write("finbert-int8.onnx", "not a model");
     const auto vocab = dir.write("vocab.txt", "no special tokens here\n");
-    expect_unavailable(sentix::engine::create_sentiment_engine(settings_for(EngineMode::Auto, model, vocab)));
+    expect_unavailable(moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Auto, model, vocab)));
 }
 
 TEST(EngineFactory, AutoWithOnlyOneFilePresentFailsClosed) {
-    sentix::testing::TempDir dir;
+    moneyflow::testing::TempDir dir;
     const auto model = dir.write("finbert-int8.onnx", "x");
     const auto vocab = dir.write("vocab.txt", kVocab);
 
-    const auto onlyModel = sentix::engine::create_sentiment_engine(settings_for(EngineMode::Auto, model, dir.path() / "none.txt"));
+    const auto onlyModel = moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Auto, model, dir.path() / "none.txt"));
     expect_unavailable(onlyModel);
     EXPECT_NE(onlyModel.description.find("only the model"), std::string::npos) << onlyModel.description;
 
-    const auto onlyVocab = sentix::engine::create_sentiment_engine(settings_for(EngineMode::Auto, dir.path() / "none.onnx", vocab));
+    const auto onlyVocab = moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Auto, dir.path() / "none.onnx", vocab));
     expect_unavailable(onlyVocab);
     EXPECT_NE(onlyVocab.description.find("only the vocab"), std::string::npos) << onlyVocab.description;
 }
 
 TEST(EngineFactory, AutoTreatsDanglingSymlinkAsPresent) {
-    sentix::testing::TempDir dir;
+    moneyflow::testing::TempDir dir;
     const auto vocab = dir.write("vocab.txt", kVocab);
     const auto link = dir.path() / "finbert-int8.onnx";
     std::filesystem::create_symlink(dir.path() / "gone.onnx", link);
-    EXPECT_TRUE(sentix::engine::path_present(link));
-    EXPECT_FALSE(sentix::engine::path_present(dir.path() / "gone.onnx"));
-    expect_unavailable(sentix::engine::create_sentiment_engine(settings_for(EngineMode::Auto, link, vocab)));
+    EXPECT_TRUE(moneyflow::engine::path_present(link));
+    EXPECT_FALSE(moneyflow::engine::path_present(dir.path() / "gone.onnx"));
+    expect_unavailable(moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Auto, link, vocab)));
 }
 
 TEST(EngineFactory, OnnxModeWithMissingFilesFailsClosed) {
-    sentix::testing::TempDir dir;
+    moneyflow::testing::TempDir dir;
     expect_unavailable(
-        sentix::engine::create_sentiment_engine(settings_for(EngineMode::Onnx, dir.path() / "none.onnx", dir.path() / "none.txt")));
+        moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Onnx, dir.path() / "none.onnx", dir.path() / "none.txt")));
 
     const auto vocab = dir.write("vocab.txt", kVocab);
-    expect_unavailable(sentix::engine::create_sentiment_engine(settings_for(EngineMode::Onnx, dir.path() / "none.onnx", vocab)));
+    expect_unavailable(moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Onnx, dir.path() / "none.onnx", vocab)));
 
     const auto model = dir.write("finbert-int8.onnx", "x");
-    expect_unavailable(sentix::engine::create_sentiment_engine(settings_for(EngineMode::Onnx, model, dir.path() / "none.txt")));
+    expect_unavailable(moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Onnx, model, dir.path() / "none.txt")));
 }
 
 TEST(EngineFactory, OnnxModeWithCorruptModelFailsClosed) {
-    sentix::testing::TempDir dir;
+    moneyflow::testing::TempDir dir;
     const auto model = dir.write("finbert-int8.onnx", std::string("\x08\x07\x12\xff\xff\xff", 6));
     const auto vocab = dir.write("vocab.txt", kVocab);
-    expect_unavailable(sentix::engine::create_sentiment_engine(settings_for(EngineMode::Onnx, model, vocab)));
+    expect_unavailable(moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Onnx, model, vocab)));
 }
 
 TEST(EngineFactory, InvalidSettingsFailClosedInEveryMode) {
-    sentix::testing::TempDir dir;
+    moneyflow::testing::TempDir dir;
     for (const auto mode : {EngineMode::Auto, EngineMode::Onnx, EngineMode::Mock}) {
         auto settings = settings_for(mode, dir.path() / "none.onnx", dir.path() / "none.txt");
-        settings.errors.emplace_back("SENTIX_ENGINE_MODE: unsupported value 'turbo'");
-        const auto selection = sentix::engine::create_sentiment_engine(settings);
+        settings.errors.emplace_back("MONEYFLOW_ENGINE_MODE: unsupported value 'turbo'");
+        const auto selection = moneyflow::engine::create_sentiment_engine(settings);
         expect_unavailable(selection);
         EXPECT_NE(selection.description.find("turbo"), std::string::npos);
     }
 }
 
 TEST(EngineFactory, UnavailableEngineRefusesToScore) {
-    sentix::sentiment::UnavailableSentimentEngine engine("no model");
+    moneyflow::sentiment::UnavailableSentimentEngine engine("no model");
     EXPECT_FALSE(engine.is_ready());
     EXPECT_EQ(engine.reason(), "no model");
     EXPECT_THROW(static_cast<void>(engine.score("Apple beats")), std::logic_error);
 }
 
-#if !SENTIX_HAS_ONNX
+#if !MONEYFLOW_HAS_ONNX
 TEST(EngineFactory, BuildWithoutOnnxFailsClosedWhenModelIsPresent) {
-    EXPECT_FALSE(sentix::engine::onnx_support_compiled());
-    sentix::testing::TempDir dir;
+    EXPECT_FALSE(moneyflow::engine::onnx_support_compiled());
+    moneyflow::testing::TempDir dir;
     const auto model = dir.write("finbert-int8.onnx", "x");
     const auto vocab = dir.write("vocab.txt", kVocab);
-    const auto selection = sentix::engine::create_sentiment_engine(settings_for(EngineMode::Auto, model, vocab));
+    const auto selection = moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Auto, model, vocab));
     expect_unavailable(selection);
-    EXPECT_NE(selection.description.find("SENTIX_ENABLE_ONNX=OFF"), std::string::npos);
+    EXPECT_NE(selection.description.find("MONEYFLOW_ENABLE_ONNX=OFF"), std::string::npos);
 }
 #endif
 
@@ -154,23 +154,23 @@ TEST(EngineFactory, BuildWithoutOnnxFailsClosedWhenModelIsPresent) {
 
 class FailClosedHandlerTest : public ::testing::Test {
 protected:
-    sentix::testing::TempDir dir;
-    sentix::testing::FakeClocks fake;
-    std::filesystem::path configPath = dir.write("universe.json", sentix::testing::read_file(sentix::testing::universe_json_path()));
+    moneyflow::testing::TempDir dir;
+    moneyflow::testing::FakeClocks fake;
+    std::filesystem::path configPath = dir.write("universe.json", moneyflow::testing::read_file(moneyflow::testing::universe_json_path()));
 
-    static json call(sentix::protocol::RequestHandler& handler, const json& request) {
+    static json call(moneyflow::protocol::RequestHandler& handler, const json& request) {
         return json::parse(handler.handle(request.dump()));
     }
 };
 
 TEST_F(FailClosedHandlerTest, OnnxModeWithMissingModelReportsDegradedAndModelNotReady) {
     auto selection =
-        sentix::engine::create_sentiment_engine(settings_for(EngineMode::Onnx, dir.path() / "none.onnx", dir.path() / "none.txt"));
+        moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Onnx, dir.path() / "none.onnx", dir.path() / "none.txt"));
     ASSERT_FALSE(selection.ready());
 
-    sentix::protocol::RequestHandler handler(configPath, std::move(selection.engine), fake.clocks());
+    moneyflow::protocol::RequestHandler handler(configPath, std::move(selection.engine), fake.clocks());
     EXPECT_TRUE(handler.load_initial_config());  // universe is valid; the engine is what keeps us DEGRADED
-    EXPECT_EQ(handler.status(), sentix::protocol::EngineStatus::Degraded);
+    EXPECT_EQ(handler.status(), moneyflow::protocol::EngineStatus::Degraded);
 
     const auto health = call(handler, envelope("HEALTH_CHECK"));
     EXPECT_EQ(health.at("type"), "HEALTH_CHECK_ACK");
@@ -191,8 +191,8 @@ TEST_F(FailClosedHandlerTest, OnnxModeWithMissingModelReportsDegradedAndModelNot
 
 TEST_F(FailClosedHandlerTest, AutoModeWithoutModelServesMockReady) {
     auto selection =
-        sentix::engine::create_sentiment_engine(settings_for(EngineMode::Auto, dir.path() / "none.onnx", dir.path() / "none.txt"));
-    sentix::protocol::RequestHandler handler(configPath, std::move(selection.engine), fake.clocks());
+        moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Auto, dir.path() / "none.onnx", dir.path() / "none.txt"));
+    moneyflow::protocol::RequestHandler handler(configPath, std::move(selection.engine), fake.clocks());
     ASSERT_TRUE(handler.load_initial_config());
 
     const auto health = call(handler, envelope("HEALTH_CHECK"));
@@ -203,8 +203,8 @@ TEST_F(FailClosedHandlerTest, AutoModeWithoutModelServesMockReady) {
 TEST_F(FailClosedHandlerTest, AutoModeWithCorruptModelReportsDegraded) {
     const auto model = dir.write("finbert-int8.onnx", "garbage");
     const auto vocab = dir.write("vocab.txt", kVocab);
-    auto selection = sentix::engine::create_sentiment_engine(settings_for(EngineMode::Auto, model, vocab));
-    sentix::protocol::RequestHandler handler(configPath, std::move(selection.engine), fake.clocks());
+    auto selection = moneyflow::engine::create_sentiment_engine(settings_for(EngineMode::Auto, model, vocab));
+    moneyflow::protocol::RequestHandler handler(configPath, std::move(selection.engine), fake.clocks());
     EXPECT_TRUE(handler.load_initial_config());
 
     const auto health = call(handler, envelope("HEALTH_CHECK"));

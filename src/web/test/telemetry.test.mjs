@@ -160,7 +160,7 @@ test('decodes Phase 4 kill-switch state, paper flags, and orders while skipping 
   assert.equal(decodeOrder({ ...validOrder, qty: -1 }), null)
 })
 
-test('postKillSwitchAction sends mandatory X-SentiX-Confirm header and maps conflict errors', async t => {
+test('postKillSwitchAction sends mandatory X-MONEYflow-Confirm header and maps conflict errors', async t => {
   const seen = []
   t.mock.method(globalThis, 'fetch', async (path, options) => {
     seen.push({ path, method: options.method, headers: options.headers, cache: options.cache })
@@ -184,8 +184,8 @@ test('postKillSwitchAction sends mandatory X-SentiX-Confirm header and maps conf
   assert.equal(resumeConflict.tradingState, 'HALTED_DAILY_LOSS')
 
   assert.deepEqual(seen, [
-    { path: '/api/system-state/halt', method: 'POST', headers: { 'X-SentiX-Confirm': 'HALT' }, cache: 'no-store' },
-    { path: '/api/system-state/resume', method: 'POST', headers: { 'X-SentiX-Confirm': 'RESUME' }, cache: 'no-store' },
+    { path: '/api/system-state/halt', method: 'POST', headers: { 'X-MONEYflow-Confirm': 'HALT' }, cache: 'no-store' },
+    { path: '/api/system-state/resume', method: 'POST', headers: { 'X-MONEYflow-Confirm': 'RESUME' }, cache: 'no-store' },
   ])
 })
 

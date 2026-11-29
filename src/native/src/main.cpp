@@ -1,13 +1,13 @@
-// sentix-native — SentiX C++20 fast-path daemon (specs/002-ipc-contract.md).
+// moneyflow-native — MONEYflow C++20 fast-path daemon (specs/002-ipc-contract.md).
 //
 // Environment:
-//   SENTIX_SOCKET_PATH            Unix domain socket path   (default /run/sentix/native.sock)
-//   SENTIX_CONFIG_PATH            universe.json path        (default /config/universe.json)
-//   SENTIX_ENGINE_MODE            auto | onnx | mock        (default auto, specs/002 §7)
-//   SENTIX_MODEL_PATH             ONNX-FinBERT INT8 model   (default /models/finbert-int8.onnx)
-//   SENTIX_VOCAB_PATH             WordPiece vocab.txt       (default /models/vocab.txt)
-//   SENTIX_FINBERT_LABELS         logit order               (default positive,negative,neutral)
-//   SENTIX_ONNX_INTRA_OP_THREADS  ONNX Runtime threads >= 1 (default 1)
+//   MONEYFLOW_SOCKET_PATH            Unix domain socket path   (default /run/moneyflow/native.sock)
+//   MONEYFLOW_CONFIG_PATH            universe.json path        (default /config/universe.json)
+//   MONEYFLOW_ENGINE_MODE            auto | onnx | mock        (default auto, specs/002 §7)
+//   MONEYFLOW_MODEL_PATH             ONNX-FinBERT INT8 model   (default /models/finbert-int8.onnx)
+//   MONEYFLOW_VOCAB_PATH             WordPiece vocab.txt       (default /models/vocab.txt)
+//   MONEYFLOW_FINBERT_LABELS         logit order               (default positive,negative,neutral)
+//   MONEYFLOW_ONNX_INTRA_OP_THREADS  ONNX Runtime threads >= 1 (default 1)
 
 #include <atomic>
 #include <csignal>
@@ -19,15 +19,15 @@
 #include <string>
 #include <utility>
 
-#include "sentix/config.hpp"
-#include "sentix/engine_config.hpp"
-#include "sentix/engine_factory.hpp"
-#include "sentix/protocol.hpp"
-#include "sentix/unix_socket_server.hpp"
+#include "moneyflow/config.hpp"
+#include "moneyflow/engine_config.hpp"
+#include "moneyflow/engine_factory.hpp"
+#include "moneyflow/protocol.hpp"
+#include "moneyflow/unix_socket_server.hpp"
 
 namespace {
 
-std::atomic<sentix::server::UnixSocketServer*> g_server{nullptr};
+std::atomic<moneyflow::server::UnixSocketServer*> g_server{nullptr};
 
 extern "C" void on_shutdown_signal(int /*signal*/) {
     if (auto* server = g_server.load()) {
@@ -55,7 +55,7 @@ void install_signal_handlers() {
 }
 
 void log(std::string_view level, std::string_view message) {
-    std::cerr << sentix::protocol::format_utc(std::chrono::system_clock::now()) << " [" << level << "] sentix-native: " << message
+    std::cerr << moneyflow::protocol::format_utc(std::chrono::system_clock::now()) << " [" << level << "] moneyflow-native: " << message
               << std::endl;
 }
 
@@ -63,33 +63,33 @@ void log(std::string_view level, std::string_view message) {
 
 int main(int argc, char** argv) {
     if (argc > 1 && (std::strcmp(argv[1], "--version") == 0 || std::strcmp(argv[1], "-v") == 0)) {
-        std::cout << "sentix-native " << sentix::protocol::kEngineVersion << '\n';
+        std::cout << "moneyflow-native " << moneyflow::protocol::kEngineVersion << '\n';
         return EXIT_SUCCESS;
     }
 
-    const std::string socketPath = env_or("SENTIX_SOCKET_PATH", sentix::server::kDefaultSocketPath);
-    const std::string configPath = env_or("SENTIX_CONFIG_PATH", sentix::config::kDefaultConfigPath);
+    const std::string socketPath = env_or("MONEYFLOW_SOCKET_PATH", moneyflow::server::kDefaultSocketPath);
+    const std::string configPath = env_or("MONEYFLOW_CONFIG_PATH", moneyflow::config::kDefaultConfigPath);
 
     install_signal_handlers();
 
     try {
-        auto selection = sentix::engine::create_sentiment_engine(sentix::engine::load_engine_settings_from_environment());
+        auto selection = moneyflow::engine::create_sentiment_engine(moneyflow::engine::load_engine_settings_from_environment());
         log(selection.ready() ? "INFO" : "ERROR", selection.description);
 
-        sentix::protocol::RequestHandler handler(configPath, std::move(selection.engine));
+        moneyflow::protocol::RequestHandler handler(configPath, std::move(selection.engine));
         if (handler.load_initial_config()) {
-            log(handler.status() == sentix::protocol::EngineStatus::Ready ? "INFO" : "ERROR",
-                "universe loaded from " + configPath + " - status " + std::string(sentix::protocol::to_string(handler.status())));
+            log(handler.status() == moneyflow::protocol::EngineStatus::Ready ? "INFO" : "ERROR",
+                "universe loaded from " + configPath + " - status " + std::string(moneyflow::protocol::to_string(handler.status())));
         } else {
             log("WARN", "universe config unavailable at " + configPath + " - status DEGRADED (fail-closed, awaiting RELOAD_CONFIG)");
         }
 
-        sentix::server::UnixSocketServer server(
+        moneyflow::server::UnixSocketServer server(
             socketPath, [&handler](std::string_view request) { return handler.handle(request); },
             [&handler](std::string_view code, std::string_view message) { return handler.frame_error(code, message); });
         server.start();
         g_server.store(&server);
-        log("INFO", "listening on " + socketPath + " (engine " + std::string(sentix::protocol::kEngineVersion) + ")");
+        log("INFO", "listening on " + socketPath + " (engine " + std::string(moneyflow::protocol::kEngineVersion) + ")");
 
         server.run();
         g_server.store(nullptr);

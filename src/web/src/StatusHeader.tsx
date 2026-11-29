@@ -105,7 +105,7 @@ export function StatusHeader(props: StatusHeaderProps) {
       <div className={styles.inner}>
         <div className={styles.topRow}>
           <div className={styles.brandGroup}>
-            <h1 className={styles.title}>SentiX — Shadow Dashboard</h1>
+            <h1 className={styles.title}>MONEYflow — Shadow Dashboard</h1>
             <Badge appearance="outline" color="subtle" shape="rounded" className="mono" aria-label="Application version">
               v{appVersion}
             </Badge>

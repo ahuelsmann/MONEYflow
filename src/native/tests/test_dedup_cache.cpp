@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
 
-#include "sentix/dedup_cache.hpp"
+#include "moneyflow/dedup_cache.hpp"
 
 using namespace std::chrono_literals;
-using sentix::dedup::Clock;
-using sentix::dedup::DedupCache;
+using moneyflow::dedup::Clock;
+using moneyflow::dedup::DedupCache;
 
 namespace {
 const Clock::time_point t0 = Clock::time_point{} + 1000h;

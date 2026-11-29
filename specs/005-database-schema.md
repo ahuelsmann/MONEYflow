@@ -120,7 +120,7 @@ CREATE TABLE system_state (
 INSERT INTO system_state (id, trading_state) VALUES (1, 'ACTIVE') ON CONFLICT DO NOTHING;
 ```
 
-## 2. EF Core & Migration Requirements (`SentiX.Infrastructure`)
+## 2. EF Core & Migration Requirements (`MONEYflow.Infrastructure`)
 
 - Exact `snake_case` table and column names, `timestamptz` for all UTC timestamps, `jsonb` for JSON columns (`raw_payload`, `fact_json`, `bull_json`, `bear_json`, `soft_risk_json`, `judge_json`, `violations`), and `text[]` for PostgreSQL array columns (`source_tickers`, `matched_tickers`, `matched_sector_etfs`).
-- Include `SentiXDbContext` + initial EF Core migration (including `system_state` seed & `id = 1` check constraint + `scheduled_events`) + `IDesignTimeDbContextFactory<SentiXDbContext>` so migrations compile and validate offline without requiring a live DB during `dotnet build` / `dotnet test`.
+- Include `MONEYflowDbContext` + initial EF Core migration (including `system_state` seed & `id = 1` check constraint + `scheduled_events`) + `IDesignTimeDbContextFactory<MONEYflowDbContext>` so migrations compile and validate offline without requiring a live DB during `dotnet build` / `dotnet test`.

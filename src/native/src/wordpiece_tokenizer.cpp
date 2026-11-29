@@ -1,4 +1,4 @@
-#include "sentix/wordpiece_tokenizer.hpp"
+#include "moneyflow/wordpiece_tokenizer.hpp"
 
 #include <fstream>
 #include <ios>
@@ -6,7 +6,7 @@
 #include <system_error>
 #include <utility>
 
-namespace sentix::tokenizer {
+namespace moneyflow::tokenizer {
 namespace {
 
 constexpr bool is_space(unsigned char c) noexcept {
@@ -204,4 +204,4 @@ Encoding WordPieceTokenizer::encode(std::string_view text, std::size_t maxSequen
     return encoding;
 }
 
-}  // namespace sentix::tokenizer
+}  // namespace moneyflow::tokenizer

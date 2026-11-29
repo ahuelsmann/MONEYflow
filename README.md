@@ -1,6 +1,6 @@
-# SentiX
+# MONEYflow
 
-**SentiX** (`sentimentx.dev`) ist ein 24/7 laufendes, automatisiertes Handelssystem für hochliquide US-Aktien und Sektor-ETFs über die **Alpaca Trading API** (Paper Trading, Long-Only zum Start). Das System wertet Finanznachrichten, Pflichtmitteilungen (SEC EDGAR) und kuratierte Social-Media-Quellen in Echtzeit aus, um **Event-Driven Post-News-Drift** zu handeln und sich täglich am **SPY-Buy-and-Hold-Benchmark** zu messen.
+**MONEYflow** (`sentimentx.dev`) ist ein 24/7 laufendes, automatisiertes Handelssystem für hochliquide US-Aktien und Sektor-ETFs über die **Alpaca Trading API** (Paper Trading, Long-Only zum Start). Das System wertet Finanznachrichten, Pflichtmitteilungen (SEC EDGAR) und kuratierte Social-Media-Quellen in Echtzeit aus, um **Event-Driven Post-News-Drift** zu handeln und sich täglich am **SPY-Buy-and-Hold-Benchmark** zu messen.
 
 > **Status:** Phase 4 (Paper Execution & Kill-Switch bereit; Shadow-Modus standardmäßig aktiv) — strikter **Paper-Trading- & Long-Only-Modus** (`https://paper-api.alpaca.markets`, `ALPACA_TRADING_ENABLED=false` als sicherer Default). Die vollständige technische Spezifikation liegt in [`specs/`](./specs/) und [`AGENTS.md`](./AGENTS.md).
 
@@ -8,27 +8,27 @@
 
 ## Architektur im Überblick
 
-SentiX kombiniert eine latenzkritische **C++20/23-Engine** für das Rausch-Filtering mit einem **ASP.NET Core / .NET-10-Host** für Orchestrierung, Decision-Swarm, deterministisches Risikomanagement, Execution und Web-Dashboard. Beide Prozesse sind über einen **Unix Domain Socket** (`/run/sentix/native.sock` auf `tmpfs`) sauber isoliert.
+MONEYflow kombiniert eine latenzkritische **C++20/23-Engine** für das Rausch-Filtering mit einem **ASP.NET Core / .NET-10-Host** für Orchestrierung, Decision-Swarm, deterministisches Risikomanagement, Execution und Web-Dashboard. Beide Prozesse sind über einen **Unix Domain Socket** (`/run/moneyflow/native.sock` auf `tmpfs`) sauber isoliert.
 
 ```text
 [Alpaca News WS / SEC EDGAR / X Allowlist]
                   │
                   ▼
-      SentiX.Ingestion (.NET 10)
+      MONEYflow.Ingestion (.NET 10)
                   │  Unix Domain Socket (tmpfs)
                   ▼
-     sentix-native (C++20/23 Fast-Path)
+     moneyflow-native (C++20/23 Fast-Path)
      HTML-Stripping · SHA-256 Dedup · ONNX-FinBERT (< 30 ms)
                   │  passToDecisionSwarm == true
                   ▼
-     SentiX.DecisionSwarm (.NET 10)
+     MONEYflow.DecisionSwarm (.NET 10)
      FactAnalyst → [Bull | Bear | SoftRisk] → JudgeAgent
                   │  TradeProposal (JSON)
                   ▼
-     SentiX.Risk (.NET 10 — 0 % KI, 13 harte Regeln, < 1 ms)
+     MONEYflow.Risk (.NET 10 — 0 % KI, 13 harte Regeln, < 1 ms)
                   │  Approved + deterministische ClientOrderId
                   ▼
-     SentiX.Execution (Alpaca Paper API — Bracket-Orders)
+     MONEYflow.Execution (Alpaca Paper API — Bracket-Orders)
                   │
                   ▼
      PostgreSQL 17 (Audit-Trail & SPY-Benchmark) + React Dashboard
@@ -36,8 +36,8 @@ SentiX kombiniert eine latenzkritische **C++20/23-Engine** für das Rausch-Filte
 
 ### Kernprinzipien & Sicherheitsregeln
 
-- **Zweistufiges Risikomodell:** Stufe 1 (`SoftRiskAgent`) bewertet Kontext, Widersprüche und anstehende Earnings/Makro-Events; Stufe 2 (`SentiX.Risk`) prüft 13 deterministische Regeln (**0 % KI**, 100 % Branch-Coverage) direkt vor jeder Order.
-- **Fail-Closed:** Fällt `sentix-native` oder ein Agent im Decision-Swarm aus, werden keine Trades ausgelöst (`HOLD`).
+- **Zweistufiges Risikomodell:** Stufe 1 (`SoftRiskAgent`) bewertet Kontext, Widersprüche und anstehende Earnings/Makro-Events; Stufe 2 (`MONEYflow.Risk`) prüft 13 deterministische Regeln (**0 % KI**, 100 % Branch-Coverage) direkt vor jeder Order.
+- **Fail-Closed:** Fällt `moneyflow-native` oder ein Agent im Decision-Swarm aus, werden keine Trades ausgelöst (`HOLD`).
 - **Long-Only & No-Margin zum Start:** Leerverkäufe sind auf Konto- und Risk-Ebene deaktiviert (`AllowShorting = false`); Position Sizing basiert strikt auf ganzen Aktien für Alpaca-Bracket-Orders (Stop-Loss & Take-Profit).
 - **Prompt-Injection-Schutz:** Alle externen Markt- und Social-Texte werden zwingend in `<untrusted_content>`-Tags gekapselt.
 - **Privater Betrieb:** Das React-Dashboard bindet ausschließlich an `127.0.0.1:8080` (Zugriff über Tailscale oder SSH-Tunnel).
@@ -63,10 +63,10 @@ SentiX kombiniert eine latenzkritische **C++20/23-Engine** für das Rausch-Filte
 ## Projektstruktur (Zielbild nach Phase 1)
 
 ```text
-SentiX/
+MONEYflow/
 ├── AGENTS.md              # Multi-Agenten-Regeln & No-PR-Policy
-├── SentiX.slnx            # .NET 10 Solution
-├── docker-compose.yml     # PostgreSQL 17 + sentix-native + sentix-host
+├── MONEYflow.slnx            # .NET 10 Solution
+├── docker-compose.yml     # PostgreSQL 17 + moneyflow-native + moneyflow-host
 ├── .env.example           # Vorlage für API-Keys & Secrets
 ├── config/universe.json   # Watchlist, Sektor-ETFs & Social-Allowlist
 ├── specs/                 # Technische Verträge (001–008)
@@ -92,8 +92,8 @@ cmake --build build/native -j
 ctest --test-dir build/native --output-on-failure
 
 # 3. .NET 10 Solution bauen & testen
-dotnet build SentiX.slnx -c Release
-dotnet test SentiX.slnx -c Release
+dotnet build MONEYflow.slnx -c Release
+dotnet test MONEYflow.slnx -c Release
 
 # 4. Web-Dashboard bauen
 npm --prefix src/web ci && npm --prefix src/web run build
@@ -106,25 +106,66 @@ docker compose up -d --build
 
 ## Dashboard-Zugriff über SSH-Tunnel (http://localhost:18080/)
 
-`sentix-host` exponiert das Shadow Dashboard niemals öffentlich im Internet: Der Container bindet auf dem Linux-Server strikt an `127.0.0.1:8080`, und `UFW` blockiert jeden externen Zugriff auf Port `8080` (lediglich `22/tcp` für SSH mit Ed25519-Schlüssel ist geöffnet).
+`moneyflow-host` exponiert das Shadow Dashboard niemals öffentlich im Internet: Der Container bindet auf dem Linux-Server strikt an `127.0.0.1:8080`, und `UFW` blockiert jeden externen Zugriff auf Port `8080` (lediglich `22/tcp` für SSH mit Ed25519-Schlüssel ist geöffnet).
 
 1. **Lokale SSH-Konfiguration (`~/.ssh/config`):**
    ```sshconfig
-   Host sentix-us
+   Host moneyflow-us
        HostName <SERVER_IP>
-       User sentix
+       User moneyflow
        IdentityFile ~/.ssh/id_ed25519
        LocalForward 18080 127.0.0.1:8080
    ```
 2. **Tunnel starten:**
    ```bash
-   ssh -N sentix-us
+   ssh -N moneyflow-us
    ```
 3. **Ablauf beim Öffnen von `http://localhost:18080/` im Browser (4 Schritte):**
-   1. **Browser → `127.0.0.1:18080`:** Der lokale Browser sendet HTTP-Anfragen (inkl. `X-SentiX-Confirm` & Loopback-`Origin` bei Kill-Switch-Aktionen) ausschließlich an den lokalen Port `18080`.
-   2. **`127.0.0.1:18080` → lokaler SSH-Client:** Der laufende `ssh -N sentix-us`-Prozess nimmt die Verbindung lokal entgegen.
-   3. **Lokaler SSH-Client → verschlüsselter Port-22-Tunnel:** Der Datenstrom wird Ed25519-authentifiziert und Ende-zu-Ende-verschlüsselt über Port `22/tcp` an `sentix-us` übertragen.
-   4. **`127.0.0.1:8080` auf `sentix-us` → `sentix-host`:** Der SSH-Daemon auf dem Server leitet die Anfrage intern über Loopback (`127.0.0.1:8080`) direkt an den `sentix-host`-Container weiter.
+   1. **Browser → `127.0.0.1:18080`:** Der lokale Browser sendet HTTP-Anfragen (inkl. `X-MONEYflow-Confirm` & Loopback-`Origin` bei Kill-Switch-Aktionen) ausschließlich an den lokalen Port `18080`.
+   2. **`127.0.0.1:18080` → lokaler SSH-Client:** Der laufende `ssh -N moneyflow-us`-Prozess nimmt die Verbindung lokal entgegen.
+   3. **Lokaler SSH-Client → verschlüsselter Port-22-Tunnel:** Der Datenstrom wird Ed25519-authentifiziert und Ende-zu-Ende-verschlüsselt über Port `22/tcp` an `moneyflow-us` übertragen.
+   4. **`127.0.0.1:8080` auf `moneyflow-us` → `moneyflow-host`:** Der SSH-Daemon auf dem Server leitet die Anfrage intern über Loopback (`127.0.0.1:8080`) direkt an den `moneyflow-host`-Container weiter.
+
+---
+
+## Cutover SentiX → MONEYflow (US-Server, einmalig)
+
+Seit Issue #2 heißen Repository, Container, Datenbank, Socket und Umgebungsvariablen durchgängig `MONEYflow` / `moneyflow`. Der Compose-Projektname ist fest auf `name: moneyflow` gesetzt, daher legt der neue Stack ein **neues** Volume `moneyflow_pgdata` an. Die Daten werden per Dump übernommen, und das alte Volume `sentix_pgdata` bleibt bis zur Abnahme als Rollback erhalten.
+
+```bash
+# 1. Backup aus dem laufenden Alt-Stack
+cd /opt/sentix
+docker compose exec -T sentix-db pg_dump -U sentix -d sentix -Fc > /root/sentix-pre-moneyflow.dump
+
+# 2. Alt-Stack stoppen (KEIN `-v`, Volume bleibt erhalten)
+sudo systemctl disable --now sentix.service
+docker compose -p sentix down
+
+# 3. Verzeichnis umziehen und Übergangs-Symlink setzen
+sudo mv /opt/sentix /opt/moneyflow && sudo ln -s /opt/moneyflow /opt/sentix
+cd /opt/moneyflow
+git remote set-url origin https://github.com/ahuelsmann/MONEYflow.git && git pull --ff-only origin main
+
+# 4. .env migrieren (SENTIX_* -> MONEYFLOW_*)
+sed -i 's/^SENTIX_/MONEYFLOW_/' .env
+
+# 5. Neue DB starten und Dump einspielen
+docker compose up -d moneyflow-db
+docker compose exec -T moneyflow-db pg_restore -U moneyflow -d moneyflow --no-owner --role=moneyflow < /root/sentix-pre-moneyflow.dump
+
+# 6. systemd-Unit umstellen (WorkingDirectory=/opt/moneyflow, ExecStart/ExecStop wie bisher)
+sudo sed 's#/opt/sentix#/opt/moneyflow#g' /etc/systemd/system/sentix.service | sudo tee /etc/systemd/system/moneyflow.service
+sudo systemctl daemon-reload && sudo systemctl enable --now moneyflow.service
+
+# 7. Verifikation
+systemctl status moneyflow.service
+docker compose ps
+curl -s http://127.0.0.1:8080/api/health
+```
+
+Nach erfolgreicher Abnahme werden `docker volume rm sentix_pgdata`, `sudo rm /opt/sentix /etc/systemd/system/sentix.service` und der Dump entfernt. **Rollback:** `moneyflow.service` stoppen, das Verzeichnis zurück nach `/opt/sentix` verschieben, den Stand vor dem Merge auschecken und `sentix.service` wieder aktivieren. Das unveränderte `sentix_pgdata` ist dann sofort wieder aktiv.
+
+Optional werden auch der Server-Login `sentix` und der SSH-Alias `sentix-us` in `moneyflow` / `moneyflow-us` umbenannt (`usermod -l moneyflow -d /home/moneyflow -m sentix` aus einer separaten Root-Session, dazu `groupmod -n moneyflow sentix`). Lokal werden `~/.ssh/config` und das Windows-Terminal-Profil `MONEYflow US (SSH)` angepasst.
 
 ---
 

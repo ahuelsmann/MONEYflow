@@ -1,0 +1,18 @@
+<Solution>
+    <Folder Name="/src/">
+        <Project Path="src/dotnet/MONEYflow.DecisionSwarm/MONEYflow.DecisionSwarm.csproj" />
+        <Project Path="src/dotnet/MONEYflow.Domain/MONEYflow.Domain.csproj" />
+        <Project Path="src/dotnet/MONEYflow.Execution/MONEYflow.Execution.csproj" />
+        <Project Path="src/dotnet/MONEYflow.Infrastructure/MONEYflow.Infrastructure.csproj" />
+        <Project Path="src/dotnet/MONEYflow.NativeBridge/MONEYflow.NativeBridge.csproj" />
+        <Project Path="src/dotnet/MONEYflow.Ingestion/MONEYflow.Ingestion.csproj" />
+        <Project Path="src/dotnet/MONEYflow.Host/MONEYflow.Host.csproj" />
+        <Project Path="src/dotnet/MONEYflow.Risk/MONEYflow.Risk.csproj" />
+    </Folder>
+    <Folder Name="/tests/">
+        <Project Path="tests/MONEYflow.DecisionSwarm.Tests/MONEYflow.DecisionSwarm.Tests.csproj" />
+        <Project Path="tests/dotnet/MONEYflow.Execution.Tests/MONEYflow.Execution.Tests.csproj" />
+        <Project Path="tests/MONEYflow.Integration.Tests/MONEYflow.Integration.Tests.csproj" />
+        <Project Path="tests/MONEYflow.Risk.Tests/MONEYflow.Risk.Tests.csproj" />
+    </Folder>
+</Solution>

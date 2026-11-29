@@ -1,6 +1,6 @@
-#include "sentix/dedup_cache.hpp"
+#include "moneyflow/dedup_cache.hpp"
 
-namespace sentix::dedup {
+namespace moneyflow::dedup {
 
 DedupCache::DedupCache(std::chrono::minutes window) : window_(window) {}
 
@@ -28,4 +28,4 @@ void DedupCache::evict_expired(Clock::time_point now) {
     }
 }
 
-}  // namespace sentix::dedup
+}  // namespace moneyflow::dedup

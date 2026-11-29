@@ -1,4 +1,4 @@
-// Shared helpers for the sentix-native GoogleTest suite (Linux only).
+// Shared helpers for the moneyflow-native GoogleTest suite (Linux only).
 #pragma once
 
 #include <atomic>
@@ -15,12 +15,12 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-#include "sentix/framing.hpp"
-#include "sentix/protocol.hpp"
+#include "moneyflow/framing.hpp"
+#include "moneyflow/protocol.hpp"
 
-namespace sentix::testing {
+namespace moneyflow::testing {
 
-inline const char* universe_json_path() { return SENTIX_TEST_UNIVERSE_JSON; }
+inline const char* universe_json_path() { return MONEYFLOW_TEST_UNIVERSE_JSON; }
 
 /// Unique scratch directory under /tmp, removed on destruction.
 class TempDir {
@@ -28,7 +28,7 @@ public:
     TempDir() {
         static std::atomic<int> counter{0};
         path_ = std::filesystem::temp_directory_path() /
-                ("sentix-test-" + std::to_string(::getpid()) + "-" + std::to_string(counter.fetch_add(1)));
+                ("moneyflow-test-" + std::to_string(::getpid()) + "-" + std::to_string(counter.fetch_add(1)));
         std::filesystem::remove_all(path_);
         std::filesystem::create_directories(path_);
     }
@@ -156,4 +156,4 @@ inline nlohmann::json roundtrip(int fd, const nlohmann::json& request) {
     return nlohmann::json::parse(frame.payload);
 }
 
-}  // namespace sentix::testing
+}  // namespace moneyflow::testing

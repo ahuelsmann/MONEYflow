@@ -440,7 +440,7 @@ export default function App() {
   const tradingState = resolveTradingState(health, overview)
 
   useEffect(() => {
-    document.title = `SentiX · Shadow Dashboard (v${appVersion})`
+    document.title = `MONEYflow · Shadow Dashboard (v${appVersion})`
   }, [appVersion])
 
   useEffect(() => {

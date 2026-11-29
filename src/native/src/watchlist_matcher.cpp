@@ -1,10 +1,10 @@
-#include "sentix/watchlist_matcher.hpp"
+#include "moneyflow/watchlist_matcher.hpp"
 
 #include <set>
 
-#include "sentix/text_cleaner.hpp"
+#include "moneyflow/text_cleaner.hpp"
 
-namespace sentix::matching {
+namespace moneyflow::matching {
 namespace {
 
 constexpr bool is_alnum(char c) noexcept {
@@ -96,4 +96,4 @@ MatchResult WatchlistMatcher::match(std::string_view effectiveText, const std::v
     return MatchResult{{tickers.begin(), tickers.end()}, {sectorEtfs.begin(), sectorEtfs.end()}};
 }
 
-}  // namespace sentix::matching
+}  // namespace moneyflow::matching

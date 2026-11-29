@@ -1,10 +1,10 @@
-#include "sentix/protocol.hpp"
+#include "moneyflow/protocol.hpp"
 
 #include <cstdio>
 #include <ctime>
 #include <exception>
 
-namespace sentix::protocol {
+namespace moneyflow::protocol {
 namespace {
 
 using nlohmann::json;
@@ -209,4 +209,4 @@ std::string RequestHandler::handle_score(const std::string& correlationId, const
     return make_envelope(type::kScoreEventResult, correlationId, clocks_.systemNow(), pipeline::to_json(result));
 }
 
-}  // namespace sentix::protocol
+}  // namespace moneyflow::protocol

@@ -1,50 +1,52 @@
+name: moneyflow
+
 services:
-  sentix-db:
+  moneyflow-db:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: sentix
-      POSTGRES_USER: sentix
+      POSTGRES_DB: moneyflow
+      POSTGRES_USER: moneyflow
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sentix"]
+      test: ["CMD-SHELL", "pg_isready -U moneyflow"]
       interval: 5s
       timeout: 3s
       retries: 5
 
-  sentix-native:
+  moneyflow-native:
     build:
       context: .
       dockerfile: deploy/Dockerfile.native
     restart: unless-stopped
     environment:
-      SENTIX_SOCKET_PATH: /run/sentix/native.sock
-      SENTIX_CONFIG_PATH: /config/universe.json
-      SENTIX_ONNX_MODEL: /models/finbert-int8.onnx
+      MONEYFLOW_SOCKET_PATH: /run/moneyflow/native.sock
+      MONEYFLOW_CONFIG_PATH: /config/universe.json
+      MONEYFLOW_ONNX_MODEL: /models/finbert-int8.onnx
     volumes:
-      - ipc_socket:/run/sentix
+      - ipc_socket:/run/moneyflow
       - ./config:/config:ro
       - ./models:/models:ro
 
-  sentix-host:
+  moneyflow-host:
     build:
       context: .
       dockerfile: deploy/Dockerfile.host
     restart: unless-stopped
     depends_on:
-      sentix-db:
+      moneyflow-db:
         condition: service_healthy
-      sentix-native:
+      moneyflow-native:
         condition: service_started
     ports:
       - "127.0.0.1:8080:8080"
     environment:
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__Default: Host=sentix-db;Database=sentix;Username=sentix;Password=${POSTGRES_PASSWORD}
-      Sentix__NativeSocketPath: /run/sentix/native.sock
-      Sentix__ConfigPath: /config/universe.json
+      ConnectionStrings__Default: Host=moneyflow-db;Database=moneyflow;Username=moneyflow;Password=${POSTGRES_PASSWORD}
+      MONEYflow__NativeSocketPath: /run/moneyflow/native.sock
+      MONEYflow__ConfigPath: /config/universe.json
       ALPACA_TRADING_ENABLED: ${ALPACA_TRADING_ENABLED:-false}
       Alpaca__TradingEnabled: ${ALPACA_TRADING_ENABLED:-false}
       Alpaca__PaperMode: "true"
@@ -55,7 +57,7 @@ services:
       X__DailyPostCap: ${X_DAILY_POST_CAP:-150}
       Finnhub__ApiKey: ${FINNHUB_API_KEY:-}
     volumes:
-      - ipc_socket:/run/sentix
+      - ipc_socket:/run/moneyflow
       - ./config:/config:ro
 
 volumes:

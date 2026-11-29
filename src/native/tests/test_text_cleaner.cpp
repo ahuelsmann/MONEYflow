@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 
-#include "sentix/text_cleaner.hpp"
+#include "moneyflow/text_cleaner.hpp"
 
-using namespace sentix::text;
+using namespace moneyflow::text;
 
 TEST(TextCleaner, StripsHtmlTagsAndKeepsWordBoundaries) {
     EXPECT_EQ(clean("<p>Apple announces</p><p>record demand</p>"), "Apple announces record demand");

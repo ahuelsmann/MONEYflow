@@ -1,4 +1,4 @@
-#include "sentix/unix_socket_server.hpp"
+#include "moneyflow/unix_socket_server.hpp"
 
 #include <cerrno>
 #include <cstring>
@@ -13,10 +13,10 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-#include "sentix/framing.hpp"
-#include "sentix/protocol.hpp"
+#include "moneyflow/framing.hpp"
+#include "moneyflow/protocol.hpp"
 
-namespace sentix::server {
+namespace moneyflow::server {
 namespace {
 
 [[noreturn]] void throw_errno(const std::string& what) { throw std::system_error(errno, std::generic_category(), what); }
@@ -232,4 +232,4 @@ void UnixSocketServer::close_and_unlink() noexcept {
     }
 }
 
-}  // namespace sentix::server
+}  // namespace moneyflow::server

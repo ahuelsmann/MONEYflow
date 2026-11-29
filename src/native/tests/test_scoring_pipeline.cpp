@@ -3,24 +3,24 @@
 #include <memory>
 #include <regex>
 
-#include "sentix/config.hpp"
-#include "sentix/hashing.hpp"
-#include "sentix/scoring_pipeline.hpp"
-#include "sentix/sentiment_engine.hpp"
+#include "moneyflow/config.hpp"
+#include "moneyflow/hashing.hpp"
+#include "moneyflow/scoring_pipeline.hpp"
+#include "moneyflow/sentiment_engine.hpp"
 #include "test_helpers.hpp"
 
 using namespace std::chrono_literals;
-using sentix::pipeline::MarketEvent;
-using sentix::pipeline::ScoringPipeline;
+using moneyflow::pipeline::MarketEvent;
+using moneyflow::pipeline::ScoringPipeline;
 using Strings = std::vector<std::string>;
 
 namespace {
 
 /// Records every call so tests can prove the engine is NOT consulted for early drops.
-class CountingEngine final : public sentix::sentiment::ISentimentEngine {
+class CountingEngine final : public moneyflow::sentiment::ISentimentEngine {
 public:
     explicit CountingEngine(double composite) : composite_(composite) {}
-    sentix::sentiment::SentimentScores score(std::string_view /*text*/) override {
+    moneyflow::sentiment::SentimentScores score(std::string_view /*text*/) override {
         ++calls;
         const double pos = composite_ > 0 ? composite_ : 0.0;
         const double neg = composite_ < 0 ? -composite_ : 0.0;
@@ -42,11 +42,11 @@ MarketEvent event(std::string id, std::string headline, std::string body = "", s
 
 class ScoringPipelineTest : public ::testing::Test {
 protected:
-    std::shared_ptr<const sentix::config::UniverseConfig> cfg = std::make_shared<const sentix::config::UniverseConfig>(
-        sentix::config::load_universe_config(sentix::testing::universe_json_path()));
-    sentix::sentiment::MockSentimentEngine engine;
+    std::shared_ptr<const moneyflow::config::UniverseConfig> cfg = std::make_shared<const moneyflow::config::UniverseConfig>(
+        moneyflow::config::load_universe_config(moneyflow::testing::universe_json_path()));
+    moneyflow::sentiment::MockSentimentEngine engine;
     ScoringPipeline pipeline{cfg, engine};
-    sentix::dedup::Clock::time_point now = sentix::dedup::Clock::time_point{} + 1000h;
+    moneyflow::dedup::Clock::time_point now = moneyflow::dedup::Clock::time_point{} + 1000h;
 };
 
 }  // namespace
@@ -57,7 +57,7 @@ TEST_F(ScoringPipelineTest, StrongWatchlistNewsPassesToDecisionSwarm) {
     EXPECT_EQ(r.eventId, "evt_98a7f6");
     EXPECT_FALSE(r.isDuplicate);
     EXPECT_TRUE(std::regex_match(r.dedupHash, std::regex("^sha256:[0-9a-f]{64}$")));
-    EXPECT_EQ(r.dedupHash, sentix::hashing::dedup_hash("Apple announces record AI hardware demand Apple beats guidance."));
+    EXPECT_EQ(r.dedupHash, moneyflow::hashing::dedup_hash("Apple announces record AI hardware demand Apple beats guidance."));
     EXPECT_EQ(r.matchedTickers, (Strings{"AAPL"}));
     EXPECT_EQ(r.matchedSectorEtfs, (Strings{"XLK"}));
     EXPECT_GE(r.finbert.compositeScore, 0.55);
@@ -70,7 +70,7 @@ TEST_F(ScoringPipelineTest, StrongWatchlistNewsPassesToDecisionSwarm) {
 TEST_F(ScoringPipelineTest, HtmlBodyIsStrippedBeforeHashing) {
     const auto html = pipeline.score(event("e1", "Nvidia jumps", "<div><b>Upgraded</b>&nbsp;to buy</div>"), now);
     EXPECT_EQ(html.effectiveText, "Nvidia jumps Upgraded to buy");
-    EXPECT_EQ(html.dedupHash, sentix::hashing::dedup_hash("Nvidia jumps Upgraded to buy"));
+    EXPECT_EQ(html.dedupHash, moneyflow::hashing::dedup_hash("Nvidia jumps Upgraded to buy"));
 }
 
 TEST_F(ScoringPipelineTest, EmptyBodyFallsBackToSummary) {
@@ -205,7 +205,7 @@ TEST_F(ScoringPipelineTest, UpdateConfigSwapsUniverseAndKeepsDedupMemory) {
     auto smaller = *cfg;
     smaller.watchlist = {{"ACME", "TECH", {"Acme Corp"}}};
     smaller.dedupWindowMinutes = 5;
-    pipeline.update_config(std::make_shared<const sentix::config::UniverseConfig>(smaller));
+    pipeline.update_config(std::make_shared<const moneyflow::config::UniverseConfig>(smaller));
 
     EXPECT_EQ(pipeline.config().dedupWindowMinutes, 5);
     EXPECT_EQ(pipeline.score(event("e2", "Apple beats record"), now + 1min).dropReason, "DUPLICATE");
@@ -214,7 +214,7 @@ TEST_F(ScoringPipelineTest, UpdateConfigSwapsUniverseAndKeepsDedupMemory) {
 }
 
 TEST(ScoreResultJson, SerializesSpecShapeWithNullDropReason) {
-    sentix::pipeline::ScoreResult r;
+    moneyflow::pipeline::ScoreResult r;
     r.eventId = "evt_98a7f6";
     r.dedupHash = "sha256:abc";
     r.matchedTickers = {"AAPL"};
@@ -223,7 +223,7 @@ TEST(ScoreResultJson, SerializesSpecShapeWithNullDropReason) {
     r.passToDecisionSwarm = true;
     r.processingTimeUs = 18450;
 
-    const auto j = sentix::pipeline::to_json(r);
+    const auto j = moneyflow::pipeline::to_json(r);
     EXPECT_EQ(j.at("eventId"), "evt_98a7f6");
     EXPECT_EQ(j.at("isDuplicate"), false);
     EXPECT_EQ(j.at("dedupHash"), "sha256:abc");
@@ -237,12 +237,12 @@ TEST(ScoreResultJson, SerializesSpecShapeWithNullDropReason) {
     EXPECT_EQ(j.size(), 9U);
 
     r.dropReason = "DUPLICATE";
-    EXPECT_EQ(sentix::pipeline::to_json(r).at("dropReason"), "DUPLICATE");
+    EXPECT_EQ(moneyflow::pipeline::to_json(r).at("dropReason"), "DUPLICATE");
 }
 
 TEST(MarketEventParsing, ParsesFullPayload) {
-    const auto e = sentix::pipeline::parse_market_event(
-        sentix::testing::market_event("evt_1", "Head", "<p>Body</p>", "Sum", "ALPACA_BENZINGA", "Benzinga", {"AAPL", "msft"}));
+    const auto e = moneyflow::pipeline::parse_market_event(
+        moneyflow::testing::market_event("evt_1", "Head", "<p>Body</p>", "Sum", "ALPACA_BENZINGA", "Benzinga", {"AAPL", "msft"}));
     EXPECT_EQ(e.eventId, "evt_1");
     EXPECT_EQ(e.source, "ALPACA_BENZINGA");
     EXPECT_EQ(e.author, "Benzinga");
@@ -254,7 +254,7 @@ TEST(MarketEventParsing, ParsesFullPayload) {
 }
 
 TEST(MarketEventParsing, OptionalFieldsMayBeMissingOrNull) {
-    const auto e = sentix::pipeline::parse_market_event(
+    const auto e = moneyflow::pipeline::parse_market_event(
         nlohmann::json{{"eventId", "e"}, {"source", "SEC_EDGAR"}, {"summary", nullptr}, {"sourceTickers", nullptr}});
     EXPECT_TRUE(e.headline.empty());
     EXPECT_TRUE(e.summary.empty());
@@ -263,16 +263,16 @@ TEST(MarketEventParsing, OptionalFieldsMayBeMissingOrNull) {
 }
 
 TEST(MarketEventParsing, RejectsInvalidPayloads) {
-    using sentix::pipeline::DeserializationError;
+    using moneyflow::pipeline::DeserializationError;
     using nlohmann::json;
-    EXPECT_THROW((void)sentix::pipeline::parse_market_event(json::array()), DeserializationError);
-    EXPECT_THROW((void)sentix::pipeline::parse_market_event(json{{"source", "SEC_EDGAR"}}), DeserializationError);
-    EXPECT_THROW((void)sentix::pipeline::parse_market_event(json{{"eventId", " "}, {"source", "SEC_EDGAR"}}), DeserializationError);
-    EXPECT_THROW((void)sentix::pipeline::parse_market_event(json{{"eventId", 5}, {"source", "SEC_EDGAR"}}), DeserializationError);
-    EXPECT_THROW((void)sentix::pipeline::parse_market_event(json{{"eventId", "e"}}), DeserializationError);
-    EXPECT_THROW((void)sentix::pipeline::parse_market_event(json{{"eventId", "e"}, {"source", "S"}, {"body", 1}}), DeserializationError);
-    EXPECT_THROW((void)sentix::pipeline::parse_market_event(json{{"eventId", "e"}, {"source", "S"}, {"sourceTickers", "AAPL"}}),
+    EXPECT_THROW((void)moneyflow::pipeline::parse_market_event(json::array()), DeserializationError);
+    EXPECT_THROW((void)moneyflow::pipeline::parse_market_event(json{{"source", "SEC_EDGAR"}}), DeserializationError);
+    EXPECT_THROW((void)moneyflow::pipeline::parse_market_event(json{{"eventId", " "}, {"source", "SEC_EDGAR"}}), DeserializationError);
+    EXPECT_THROW((void)moneyflow::pipeline::parse_market_event(json{{"eventId", 5}, {"source", "SEC_EDGAR"}}), DeserializationError);
+    EXPECT_THROW((void)moneyflow::pipeline::parse_market_event(json{{"eventId", "e"}}), DeserializationError);
+    EXPECT_THROW((void)moneyflow::pipeline::parse_market_event(json{{"eventId", "e"}, {"source", "S"}, {"body", 1}}), DeserializationError);
+    EXPECT_THROW((void)moneyflow::pipeline::parse_market_event(json{{"eventId", "e"}, {"source", "S"}, {"sourceTickers", "AAPL"}}),
                  DeserializationError);
-    EXPECT_THROW((void)sentix::pipeline::parse_market_event(json{{"eventId", "e"}, {"source", "S"}, {"sourceTickers", {1}}}),
+    EXPECT_THROW((void)moneyflow::pipeline::parse_market_event(json{{"eventId", "e"}, {"source", "S"}, {"sourceTickers", {1}}}),
                  DeserializationError);
 }

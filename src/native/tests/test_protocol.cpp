@@ -5,34 +5,34 @@
 
 #include <nlohmann/json.hpp>
 
-#include "sentix/protocol.hpp"
-#include "sentix/sentiment_engine.hpp"
+#include "moneyflow/protocol.hpp"
+#include "moneyflow/sentiment_engine.hpp"
 #include "test_helpers.hpp"
 
 using namespace std::chrono_literals;
 using nlohmann::json;
-using sentix::protocol::EngineStatus;
-using sentix::protocol::RequestHandler;
-using sentix::testing::envelope;
-using sentix::testing::market_event;
+using moneyflow::protocol::EngineStatus;
+using moneyflow::protocol::RequestHandler;
+using moneyflow::testing::envelope;
+using moneyflow::testing::market_event;
 
 namespace {
 
-class NotReadyEngine final : public sentix::sentiment::ISentimentEngine {
+class NotReadyEngine final : public moneyflow::sentiment::ISentimentEngine {
 public:
-    sentix::sentiment::SentimentScores score(std::string_view /*text*/) override { return {}; }
+    moneyflow::sentiment::SentimentScores score(std::string_view /*text*/) override { return {}; }
     bool is_ready() const noexcept override { return false; }
     std::string_view name() const noexcept override { return "not-ready"; }
 };
 
 class ProtocolTest : public ::testing::Test {
 protected:
-    sentix::testing::TempDir dir;
-    sentix::testing::FakeClocks fake;
-    std::filesystem::path configPath = dir.write("universe.json", sentix::testing::read_file(sentix::testing::universe_json_path()));
+    moneyflow::testing::TempDir dir;
+    moneyflow::testing::FakeClocks fake;
+    std::filesystem::path configPath = dir.write("universe.json", moneyflow::testing::read_file(moneyflow::testing::universe_json_path()));
 
     std::unique_ptr<RequestHandler> make_handler(bool load = true) {
-        auto handler = std::make_unique<RequestHandler>(configPath, std::make_unique<sentix::sentiment::MockSentimentEngine>(), fake.clocks());
+        auto handler = std::make_unique<RequestHandler>(configPath, std::make_unique<moneyflow::sentiment::MockSentimentEngine>(), fake.clocks());
         if (load) {
             EXPECT_TRUE(handler->load_initial_config());
         }
@@ -63,14 +63,14 @@ void expect_error(const json& response, std::string_view code, bool retryable) {
 TEST(ProtocolFormatting, FormatsUtcWithMilliseconds) {
     using namespace std::chrono;
     const system_clock::time_point tp = sys_days{year{2026} / 11 / 26} + 14h + 30min + 5s + 123ms;
-    EXPECT_EQ(sentix::protocol::format_utc(tp), "2026-11-26T14:30:05.123Z");
-    EXPECT_EQ(sentix::protocol::format_utc(system_clock::time_point{}), "1970-01-01T00:00:00.000Z");
+    EXPECT_EQ(moneyflow::protocol::format_utc(tp), "2026-11-26T14:30:05.123Z");
+    EXPECT_EQ(moneyflow::protocol::format_utc(system_clock::time_point{}), "1970-01-01T00:00:00.000Z");
 }
 
 TEST(ProtocolFormatting, StatusStrings) {
-    EXPECT_EQ(sentix::protocol::to_string(EngineStatus::Starting), "STARTING");
-    EXPECT_EQ(sentix::protocol::to_string(EngineStatus::Ready), "READY");
-    EXPECT_EQ(sentix::protocol::to_string(EngineStatus::Degraded), "DEGRADED");
+    EXPECT_EQ(moneyflow::protocol::to_string(EngineStatus::Starting), "STARTING");
+    EXPECT_EQ(moneyflow::protocol::to_string(EngineStatus::Ready), "READY");
+    EXPECT_EQ(moneyflow::protocol::to_string(EngineStatus::Degraded), "DEGRADED");
 }
 
 TEST_F(ProtocolTest, HealthCheckAckMatchesSpec) {
@@ -135,7 +135,7 @@ TEST_F(ProtocolTest, ReloadConfigPicksUpChangedFile) {
     EXPECT_EQ(call(*handler, envelope("SCORE_EVENT", market_event("e1", "Acme Corp beats record"))).at("payload").at("dropReason"),
               "NO_WATCHLIST_MATCH");
 
-    auto doc = json::parse(sentix::testing::read_file(configPath));
+    auto doc = json::parse(moneyflow::testing::read_file(configPath));
     doc["version"] = 2;
     doc["watchlist"].push_back({{"ticker", "ACME"}, {"sector", "INDUSTRIALS"}, {"aliases", {"Acme Corp"}}});
     dir.write("universe.json", doc.dump());

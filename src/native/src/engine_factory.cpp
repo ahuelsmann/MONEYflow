@@ -1,14 +1,14 @@
-#include "sentix/engine_factory.hpp"
+#include "moneyflow/engine_factory.hpp"
 
 #include <exception>
 #include <system_error>
 #include <utility>
 
-#if SENTIX_HAS_ONNX
-#include "sentix/onnx_finbert_engine.hpp"
+#if MONEYFLOW_HAS_ONNX
+#include "moneyflow/onnx_finbert_engine.hpp"
 #endif
 
-namespace sentix::engine {
+namespace moneyflow::engine {
 namespace {
 
 EngineSelection unavailable(std::string reason) {
@@ -21,7 +21,7 @@ EngineSelection mock(std::string why) {
 }
 
 EngineSelection onnx(const EngineSettings& settings, const std::filesystem::path& onnxRuntimeLibrary) {
-#if SENTIX_HAS_ONNX
+#if MONEYFLOW_HAS_ONNX
     sentiment::OnnxFinbertOptions options;
     options.modelPath = settings.modelPath;
     options.vocabPath = settings.vocabPath;
@@ -43,13 +43,13 @@ EngineSelection onnx(const EngineSettings& settings, const std::filesystem::path
 #else
     static_cast<void>(onnxRuntimeLibrary);
     return unavailable("ONNX-FinBERT requested (model '" + settings.modelPath.string() +
-                       "') but sentix-native was built with SENTIX_ENABLE_ONNX=OFF");
+                       "') but moneyflow-native was built with MONEYFLOW_ENABLE_ONNX=OFF");
 #endif
 }
 
 }  // namespace
 
-bool onnx_support_compiled() noexcept { return SENTIX_HAS_ONNX != 0; }
+bool onnx_support_compiled() noexcept { return MONEYFLOW_HAS_ONNX != 0; }
 
 bool path_present(const std::filesystem::path& path) noexcept {
     std::error_code ec;
@@ -72,7 +72,7 @@ EngineSelection create_sentiment_engine(const EngineSettings& settings, const st
 
         switch (settings.mode) {
             case EngineMode::Mock:
-                return mock("SENTIX_ENGINE_MODE=mock");
+                return mock("MONEYFLOW_ENGINE_MODE=mock");
             case EngineMode::Onnx:
                 return onnx(settings, onnxRuntimeLibrary);
             case EngineMode::Auto:
@@ -83,10 +83,10 @@ EngineSelection create_sentiment_engine(const EngineSettings& settings, const st
                     return onnx(settings, onnxRuntimeLibrary);
                 }
                 if (!modelPresent && !vocabPresent) {
-                    return mock("SENTIX_ENGINE_MODE=auto, no model at '" + settings.modelPath.string() + "' and no vocab at '" +
+                    return mock("MONEYFLOW_ENGINE_MODE=auto, no model at '" + settings.modelPath.string() + "' and no vocab at '" +
                                 settings.vocabPath.string() + "'");
                 }
-                return unavailable(std::string("SENTIX_ENGINE_MODE=auto found only the ") + (modelPresent ? "model" : "vocab") +
+                return unavailable(std::string("MONEYFLOW_ENGINE_MODE=auto found only the ") + (modelPresent ? "model" : "vocab") +
                                    " ('" + (modelPresent ? settings.modelPath : settings.vocabPath).string() + "'), missing the " +
                                    (modelPresent ? "vocab" : "model") + " ('" +
                                    (modelPresent ? settings.vocabPath : settings.modelPath).string() + "')");
@@ -99,4 +99,4 @@ EngineSelection create_sentiment_engine(const EngineSettings& settings, const st
     }
 }
 
-}  // namespace sentix::engine
+}  // namespace moneyflow::engine

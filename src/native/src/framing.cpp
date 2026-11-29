@@ -1,4 +1,4 @@
-#include "sentix/framing.hpp"
+#include "moneyflow/framing.hpp"
 
 #include <cerrno>
 #include <stdexcept>
@@ -8,7 +8,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-namespace sentix::ipc {
+namespace moneyflow::ipc {
 
 std::array<std::uint8_t, kHeaderBytes> encode_length_le(std::uint32_t length) noexcept {
     return {
@@ -133,4 +133,4 @@ bool wait_readable(int fd, const std::atomic<bool>& stop, int sliceMs) noexcept 
     return false;
 }
 
-}  // namespace sentix::ipc
+}  // namespace moneyflow::ipc

@@ -8,29 +8,29 @@ RUN npm run build
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /source
-COPY src/dotnet/SentiX.Domain/SentiX.Domain.csproj src/dotnet/SentiX.Domain/
-COPY src/dotnet/SentiX.Risk/SentiX.Risk.csproj src/dotnet/SentiX.Risk/
-COPY src/dotnet/SentiX.Execution/SentiX.Execution.csproj src/dotnet/SentiX.Execution/
-COPY src/dotnet/SentiX.DecisionSwarm/SentiX.DecisionSwarm.csproj src/dotnet/SentiX.DecisionSwarm/
-COPY src/dotnet/SentiX.Infrastructure/SentiX.Infrastructure.csproj src/dotnet/SentiX.Infrastructure/
-COPY src/dotnet/SentiX.NativeBridge/SentiX.NativeBridge.csproj src/dotnet/SentiX.NativeBridge/
-COPY src/dotnet/SentiX.Ingestion/SentiX.Ingestion.csproj src/dotnet/SentiX.Ingestion/
-COPY src/dotnet/SentiX.Host/SentiX.Host.csproj src/dotnet/SentiX.Host/
+COPY src/dotnet/MONEYflow.Domain/MONEYflow.Domain.csproj src/dotnet/MONEYflow.Domain/
+COPY src/dotnet/MONEYflow.Risk/MONEYflow.Risk.csproj src/dotnet/MONEYflow.Risk/
+COPY src/dotnet/MONEYflow.Execution/MONEYflow.Execution.csproj src/dotnet/MONEYflow.Execution/
+COPY src/dotnet/MONEYflow.DecisionSwarm/MONEYflow.DecisionSwarm.csproj src/dotnet/MONEYflow.DecisionSwarm/
+COPY src/dotnet/MONEYflow.Infrastructure/MONEYflow.Infrastructure.csproj src/dotnet/MONEYflow.Infrastructure/
+COPY src/dotnet/MONEYflow.NativeBridge/MONEYflow.NativeBridge.csproj src/dotnet/MONEYflow.NativeBridge/
+COPY src/dotnet/MONEYflow.Ingestion/MONEYflow.Ingestion.csproj src/dotnet/MONEYflow.Ingestion/
+COPY src/dotnet/MONEYflow.Host/MONEYflow.Host.csproj src/dotnet/MONEYflow.Host/
 COPY config/universe.json config/universe.json
-RUN dotnet restore src/dotnet/SentiX.Host/SentiX.Host.csproj
-COPY src/dotnet/SentiX.Domain/ src/dotnet/SentiX.Domain/
-COPY src/dotnet/SentiX.Risk/ src/dotnet/SentiX.Risk/
-COPY src/dotnet/SentiX.Execution/ src/dotnet/SentiX.Execution/
-COPY src/dotnet/SentiX.DecisionSwarm/ src/dotnet/SentiX.DecisionSwarm/
-COPY src/dotnet/SentiX.Infrastructure/ src/dotnet/SentiX.Infrastructure/
-COPY src/dotnet/SentiX.NativeBridge/ src/dotnet/SentiX.NativeBridge/
-COPY src/dotnet/SentiX.Ingestion/ src/dotnet/SentiX.Ingestion/
-COPY src/dotnet/SentiX.Host/ src/dotnet/SentiX.Host/
-COPY --from=web /web/dist/ src/dotnet/SentiX.Host/wwwroot/
-RUN dotnet publish src/dotnet/SentiX.Host/SentiX.Host.csproj -c Release -o /app
+RUN dotnet restore src/dotnet/MONEYflow.Host/MONEYflow.Host.csproj
+COPY src/dotnet/MONEYflow.Domain/ src/dotnet/MONEYflow.Domain/
+COPY src/dotnet/MONEYflow.Risk/ src/dotnet/MONEYflow.Risk/
+COPY src/dotnet/MONEYflow.Execution/ src/dotnet/MONEYflow.Execution/
+COPY src/dotnet/MONEYflow.DecisionSwarm/ src/dotnet/MONEYflow.DecisionSwarm/
+COPY src/dotnet/MONEYflow.Infrastructure/ src/dotnet/MONEYflow.Infrastructure/
+COPY src/dotnet/MONEYflow.NativeBridge/ src/dotnet/MONEYflow.NativeBridge/
+COPY src/dotnet/MONEYflow.Ingestion/ src/dotnet/MONEYflow.Ingestion/
+COPY src/dotnet/MONEYflow.Host/ src/dotnet/MONEYflow.Host/
+COPY --from=web /web/dist/ src/dotnet/MONEYflow.Host/wwwroot/
+RUN dotnet publish src/dotnet/MONEYflow.Host/MONEYflow.Host.csproj -c Release -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app .
 EXPOSE 8080
-ENTRYPOINT ["dotnet", "SentiX.Host.dll"]
+ENTRYPOINT ["dotnet", "MONEYflow.Host.dll"]

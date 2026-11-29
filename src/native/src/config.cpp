@@ -1,4 +1,4 @@
-#include "sentix/config.hpp"
+#include "moneyflow/config.hpp"
 
 #include <fstream>
 #include <set>
@@ -6,9 +6,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include "sentix/text_cleaner.hpp"
+#include "moneyflow/text_cleaner.hpp"
 
-namespace sentix::config {
+namespace moneyflow::config {
 namespace {
 
 using nlohmann::json;
@@ -145,4 +145,4 @@ UniverseConfig load_universe_config(const std::filesystem::path& path) {
     return parse_universe_config_text(buffer.str());
 }
 
-}  // namespace sentix::config
+}  // namespace moneyflow::config

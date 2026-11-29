@@ -1,11 +1,11 @@
-#include "sentix/text_cleaner.hpp"
+#include "moneyflow/text_cleaner.hpp"
 
 #include <array>
 #include <cstdint>
 #include <optional>
 #include <utility>
 
-namespace sentix::text {
+namespace moneyflow::text {
 namespace {
 
 constexpr bool is_ascii_space(char c) noexcept {
@@ -258,4 +258,4 @@ bool iequals(std::string_view a, std::string_view b) noexcept {
     return true;
 }
 
-}  // namespace sentix::text
+}  // namespace moneyflow::text

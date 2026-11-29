@@ -17,20 +17,20 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "sentix/framing.hpp"
-#include "sentix/protocol.hpp"
-#include "sentix/sentiment_engine.hpp"
-#include "sentix/unix_socket_server.hpp"
+#include "moneyflow/framing.hpp"
+#include "moneyflow/protocol.hpp"
+#include "moneyflow/sentiment_engine.hpp"
+#include "moneyflow/unix_socket_server.hpp"
 #include "test_helpers.hpp"
 
 using namespace std::chrono_literals;
 using nlohmann::json;
-using sentix::server::UnixSocketServer;
-using sentix::testing::connect_unix;
-using sentix::testing::envelope;
-using sentix::testing::Fd;
-using sentix::testing::market_event;
-using sentix::testing::roundtrip;
+using moneyflow::server::UnixSocketServer;
+using moneyflow::testing::connect_unix;
+using moneyflow::testing::envelope;
+using moneyflow::testing::Fd;
+using moneyflow::testing::market_event;
+using moneyflow::testing::roundtrip;
 
 namespace {
 
@@ -48,7 +48,7 @@ unsigned permissions(const std::filesystem::path& p) {
 class LiveServer {
 public:
     explicit LiveServer(const std::filesystem::path& socketPath, const std::filesystem::path& configPath, std::size_t maxConnections = 16)
-        : handler_(configPath, std::make_unique<sentix::sentiment::MockSentimentEngine>()),
+        : handler_(configPath, std::make_unique<moneyflow::sentiment::MockSentimentEngine>()),
           server_(
               socketPath.string(), [this](std::string_view r) { return handler_.handle(r); },
               [this](std::string_view c, std::string_view m) { return handler_.frame_error(c, m); }, maxConnections) {
@@ -67,25 +67,25 @@ public:
         }
     }
 
-    sentix::protocol::RequestHandler& handler() { return handler_; }
+    moneyflow::protocol::RequestHandler& handler() { return handler_; }
 
 private:
-    sentix::protocol::RequestHandler handler_;
+    moneyflow::protocol::RequestHandler handler_;
     UnixSocketServer server_;
     std::thread thread_;
 };
 
 class UnixSocketServerTest : public ::testing::Test {
 protected:
-    sentix::testing::TempDir dir;
-    std::filesystem::path configPath = dir.write("universe.json", sentix::testing::read_file(sentix::testing::universe_json_path()));
-    std::filesystem::path socketPath = dir.path() / "run" / "sentix" / "native.sock";
+    moneyflow::testing::TempDir dir;
+    std::filesystem::path configPath = dir.write("universe.json", moneyflow::testing::read_file(moneyflow::testing::universe_json_path()));
+    std::filesystem::path socketPath = dir.path() / "run" / "moneyflow" / "native.sock";
 };
 
 json read_response(int fd) {
-    const auto frame = sentix::ipc::read_frame(fd);
-    EXPECT_EQ(frame.status, sentix::ipc::FrameStatus::Ok);
-    return frame.status == sentix::ipc::FrameStatus::Ok ? json::parse(frame.payload) : json(nullptr);
+    const auto frame = moneyflow::ipc::read_frame(fd);
+    EXPECT_EQ(frame.status, moneyflow::ipc::FrameStatus::Ok);
+    return frame.status == moneyflow::ipc::FrameStatus::Ok ? json::parse(frame.payload) : json(nullptr);
 }
 
 bool peer_closed(int fd) {
@@ -164,8 +164,8 @@ TEST_F(UnixSocketServerTest, OversizedFrameGetsPayloadTooLargeAndConnectionClose
     auto client = connect_unix(socketPath.string());
     ASSERT_GE(client.get(), 0);
 
-    const auto header = sentix::ipc::encode_length_le(sentix::ipc::kMaxFrameBytes + 1U);
-    ASSERT_TRUE(sentix::ipc::write_all(client.get(), header.data(), header.size()));
+    const auto header = moneyflow::ipc::encode_length_le(moneyflow::ipc::kMaxFrameBytes + 1U);
+    ASSERT_TRUE(moneyflow::ipc::write_all(client.get(), header.data(), header.size()));
 
     const auto response = read_response(client.get());
     ASSERT_FALSE(response.is_null());
@@ -178,8 +178,8 @@ TEST_F(UnixSocketServerTest, OversizedFrameGetsPayloadTooLargeAndConnectionClose
 TEST_F(UnixSocketServerTest, HugeDeclaredLengthIsRejectedImmediately) {
     LiveServer server(socketPath, configPath);
     auto client = connect_unix(socketPath.string());
-    const auto header = sentix::ipc::encode_length_le(0xFFFFFFFFU);
-    ASSERT_TRUE(sentix::ipc::write_all(client.get(), header.data(), header.size()));
+    const auto header = moneyflow::ipc::encode_length_le(0xFFFFFFFFU);
+    ASSERT_TRUE(moneyflow::ipc::write_all(client.get(), header.data(), header.size()));
 
     const auto started = std::chrono::steady_clock::now();
     const auto response = read_response(client.get());
@@ -194,11 +194,11 @@ TEST_F(UnixSocketServerTest, ExactlyOneMebibyteFrameIsAccepted) {
 
     auto request = envelope("SCORE_EVENT", market_event("big", "Apple beats record", ""));
     const std::string skeleton = request.dump();
-    request["payload"]["body"] = std::string(sentix::ipc::kMaxFrameBytes - skeleton.size(), 'a');
+    request["payload"]["body"] = std::string(moneyflow::ipc::kMaxFrameBytes - skeleton.size(), 'a');
     const std::string raw = request.dump();
-    ASSERT_EQ(raw.size(), sentix::ipc::kMaxFrameBytes);
+    ASSERT_EQ(raw.size(), moneyflow::ipc::kMaxFrameBytes);
 
-    ASSERT_TRUE(sentix::ipc::write_frame(client.get(), raw));
+    ASSERT_TRUE(moneyflow::ipc::write_frame(client.get(), raw));
     const auto response = read_response(client.get());
     EXPECT_EQ(response.at("type"), "SCORE_EVENT_RESULT");
 }
@@ -206,8 +206,8 @@ TEST_F(UnixSocketServerTest, ExactlyOneMebibyteFrameIsAccepted) {
 TEST_F(UnixSocketServerTest, ZeroLengthFrameGetsInvalidFrameAndConnectionCloses) {
     LiveServer server(socketPath, configPath);
     auto client = connect_unix(socketPath.string());
-    const auto header = sentix::ipc::encode_length_le(0U);
-    ASSERT_TRUE(sentix::ipc::write_all(client.get(), header.data(), header.size()));
+    const auto header = moneyflow::ipc::encode_length_le(0U);
+    ASSERT_TRUE(moneyflow::ipc::write_all(client.get(), header.data(), header.size()));
 
     const auto response = read_response(client.get());
     EXPECT_EQ(response.at("payload").at("code"), "INVALID_FRAME");
@@ -218,7 +218,7 @@ TEST_F(UnixSocketServerTest, ZeroLengthFrameGetsInvalidFrameAndConnectionCloses)
 TEST_F(UnixSocketServerTest, InvalidJsonKeepsConnectionOpen) {
     LiveServer server(socketPath, configPath);
     auto client = connect_unix(socketPath.string());
-    ASSERT_TRUE(sentix::ipc::write_frame(client.get(), "not json"));
+    ASSERT_TRUE(moneyflow::ipc::write_frame(client.get(), "not json"));
     EXPECT_EQ(read_response(client.get()).at("payload").at("code"), "DESERIALIZATION_ERROR");
 
     EXPECT_EQ(roundtrip(client.get(), envelope("HEALTH_CHECK")).at("type"), "HEALTH_CHECK_ACK");
@@ -264,12 +264,12 @@ TEST_F(UnixSocketServerTest, StaleSocketIsReplaced) {
 
 TEST_F(UnixSocketServerTest, RefusesToReplaceRegularFile) {
     std::filesystem::create_directories(socketPath.parent_path());
-    dir.write("run/sentix/native.sock", "precious data");
+    dir.write("run/moneyflow/native.sock", "precious data");
 
     UnixSocketServer server(socketPath.string(), [](std::string_view) { return std::string("{}"); },
                             [](std::string_view, std::string_view) { return std::string("{}"); });
     EXPECT_THROW(server.start(), std::system_error);
-    EXPECT_EQ(sentix::testing::read_file(socketPath), "precious data");
+    EXPECT_EQ(moneyflow::testing::read_file(socketPath), "precious data");
 }
 
 TEST_F(UnixSocketServerTest, RejectsOverlongSocketPath) {
@@ -292,33 +292,33 @@ TEST(ServeConnection, WorksOverSocketPair) {
     std::atomic<bool> stop{false};
 
     std::thread worker([&] {
-        sentix::server::serve_connection(
+        moneyflow::server::serve_connection(
             serverSide.get(), [](std::string_view request) { return "echo:" + std::string(request); },
             [](std::string_view code, std::string_view) { return std::string(code); }, stop);
     });
 
-    ASSERT_TRUE(sentix::ipc::write_frame(client.get(), "ping"));
-    const auto frame = sentix::ipc::read_frame(client.get());
+    ASSERT_TRUE(moneyflow::ipc::write_frame(client.get(), "ping"));
+    const auto frame = moneyflow::ipc::read_frame(client.get());
     EXPECT_EQ(frame.payload, "echo:ping");
 
     client.reset();  // EOF ends the loop
     worker.join();
 }
 
-// ---------------------------------------------------------------- end-to-end: real sentix-native binary
+// ---------------------------------------------------------------- end-to-end: real moneyflow-native binary
 
-TEST(SentixNativeBinary, ServesHealthAndUnlinksSocketOnSigterm) {
-    sentix::testing::TempDir dir;
-    const auto configPath = dir.write("universe.json", sentix::testing::read_file(sentix::testing::universe_json_path()));
+TEST(MONEYflowNativeBinary, ServesHealthAndUnlinksSocketOnSigterm) {
+    moneyflow::testing::TempDir dir;
+    const auto configPath = dir.write("universe.json", moneyflow::testing::read_file(moneyflow::testing::universe_json_path()));
     const auto socketPath = dir.path() / "run" / "native.sock";
 
     const pid_t pid = ::fork();
     ASSERT_GE(pid, 0);
     if (pid == 0) {
-        ::setenv("SENTIX_SOCKET_PATH", socketPath.c_str(), 1);
-        ::setenv("SENTIX_CONFIG_PATH", configPath.c_str(), 1);
-        ::setenv("SENTIX_ENGINE_MODE", "mock", 1);  // independent of any /models present on the host
-        ::execl(SENTIX_NATIVE_BINARY, "sentix-native", static_cast<char*>(nullptr));
+        ::setenv("MONEYFLOW_SOCKET_PATH", socketPath.c_str(), 1);
+        ::setenv("MONEYFLOW_CONFIG_PATH", configPath.c_str(), 1);
+        ::setenv("MONEYFLOW_ENGINE_MODE", "mock", 1);  // independent of any /models present on the host
+        ::execl(MONEYFLOW_NATIVE_BINARY, "moneyflow-native", static_cast<char*>(nullptr));
         ::_exit(127);
     }
 
@@ -327,7 +327,7 @@ TEST(SentixNativeBinary, ServesHealthAndUnlinksSocketOnSigterm) {
         std::this_thread::sleep_for(20ms);
         client = connect_unix(socketPath.string());
     }
-    ASSERT_GE(client.get(), 0) << "sentix-native did not start listening";
+    ASSERT_GE(client.get(), 0) << "moneyflow-native did not start listening";
     EXPECT_EQ(permissions(socketPath), 0660U);
 
     const auto health = roundtrip(client.get(), envelope("HEALTH_CHECK"));
@@ -343,16 +343,16 @@ TEST(SentixNativeBinary, ServesHealthAndUnlinksSocketOnSigterm) {
     EXPECT_FALSE(std::filesystem::exists(socketPath));
 }
 
-TEST(SentixNativeBinary, StartsDegradedWithoutConfigAndFailsClosed) {
-    sentix::testing::TempDir dir;
+TEST(MONEYflowNativeBinary, StartsDegradedWithoutConfigAndFailsClosed) {
+    moneyflow::testing::TempDir dir;
     const auto socketPath = dir.path() / "native.sock";
 
     const pid_t pid = ::fork();
     ASSERT_GE(pid, 0);
     if (pid == 0) {
-        ::setenv("SENTIX_SOCKET_PATH", socketPath.c_str(), 1);
-        ::setenv("SENTIX_CONFIG_PATH", (dir.path() / "missing.json").c_str(), 1);
-        ::execl(SENTIX_NATIVE_BINARY, "sentix-native", static_cast<char*>(nullptr));
+        ::setenv("MONEYFLOW_SOCKET_PATH", socketPath.c_str(), 1);
+        ::setenv("MONEYFLOW_CONFIG_PATH", (dir.path() / "missing.json").c_str(), 1);
+        ::execl(MONEYFLOW_NATIVE_BINARY, "moneyflow-native", static_cast<char*>(nullptr));
         ::_exit(127);
     }
 
@@ -378,19 +378,19 @@ namespace {
 /// Starts the real daemon with a valid universe and the given engine environment, then asserts the
 /// specs/002 §7 fail-closed contract: HEALTH_CHECK_ACK DEGRADED + modelLoaded=false, SCORE_EVENT -> MODEL_NOT_READY.
 void expect_binary_fails_closed(const std::vector<std::pair<std::string, std::string>>& engineEnv) {
-    sentix::testing::TempDir dir;
-    const auto configPath = dir.write("universe.json", sentix::testing::read_file(sentix::testing::universe_json_path()));
+    moneyflow::testing::TempDir dir;
+    const auto configPath = dir.write("universe.json", moneyflow::testing::read_file(moneyflow::testing::universe_json_path()));
     const auto socketPath = dir.path() / "native.sock";
 
     const pid_t pid = ::fork();
     ASSERT_GE(pid, 0);
     if (pid == 0) {
-        ::setenv("SENTIX_SOCKET_PATH", socketPath.c_str(), 1);
-        ::setenv("SENTIX_CONFIG_PATH", configPath.c_str(), 1);
+        ::setenv("MONEYFLOW_SOCKET_PATH", socketPath.c_str(), 1);
+        ::setenv("MONEYFLOW_CONFIG_PATH", configPath.c_str(), 1);
         for (const auto& [name, value] : engineEnv) {
             ::setenv(name.c_str(), value.c_str(), 1);
         }
-        ::execl(SENTIX_NATIVE_BINARY, "sentix-native", static_cast<char*>(nullptr));
+        ::execl(MONEYFLOW_NATIVE_BINARY, "moneyflow-native", static_cast<char*>(nullptr));
         ::_exit(127);
     }
 
@@ -418,18 +418,18 @@ void expect_binary_fails_closed(const std::vector<std::pair<std::string, std::st
 
 }  // namespace
 
-TEST(SentixNativeBinary, OnnxModeWithMissingModelFailsClosed) {
-    sentix::testing::TempDir models;
-    expect_binary_fails_closed({{"SENTIX_ENGINE_MODE", "onnx"},
-                                {"SENTIX_MODEL_PATH", (models.path() / "finbert-int8.onnx").string()},
-                                {"SENTIX_VOCAB_PATH", (models.path() / "vocab.txt").string()}});
+TEST(MONEYflowNativeBinary, OnnxModeWithMissingModelFailsClosed) {
+    moneyflow::testing::TempDir models;
+    expect_binary_fails_closed({{"MONEYFLOW_ENGINE_MODE", "onnx"},
+                                {"MONEYFLOW_MODEL_PATH", (models.path() / "finbert-int8.onnx").string()},
+                                {"MONEYFLOW_VOCAB_PATH", (models.path() / "vocab.txt").string()}});
 }
 
-TEST(SentixNativeBinary, AutoModeWithCorruptModelFailsClosed) {
-    sentix::testing::TempDir models;
+TEST(MONEYflowNativeBinary, AutoModeWithCorruptModelFailsClosed) {
+    moneyflow::testing::TempDir models;
     const auto model = models.write("finbert-int8.onnx", "corrupt");
     const auto vocab = models.write("vocab.txt", "[PAD]\n[UNK]\n[CLS]\n[SEP]\n");
-    expect_binary_fails_closed({{"SENTIX_ENGINE_MODE", "auto"}, {"SENTIX_MODEL_PATH", model.string()}, {"SENTIX_VOCAB_PATH", vocab.string()}});
+    expect_binary_fails_closed({{"MONEYFLOW_ENGINE_MODE", "auto"}, {"MONEYFLOW_MODEL_PATH", model.string()}, {"MONEYFLOW_VOCAB_PATH", vocab.string()}});
 }
 
-TEST(SentixNativeBinary, UnknownEngineModeFailsClosed) { expect_binary_fails_closed({{"SENTIX_ENGINE_MODE", "turbo"}}); }
+TEST(MONEYflowNativeBinary, UnknownEngineModeFailsClosed) { expect_binary_fails_closed({{"MONEYFLOW_ENGINE_MODE", "turbo"}}); }

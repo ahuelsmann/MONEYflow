@@ -1,19 +1,19 @@
-# Spec 004 — Deterministic Hard-Risk-Manager (Tier 2 Risk, `SentiX.Risk`, 0 % AI)
+# Spec 004 — Deterministic Hard-Risk-Manager (Tier 2 Risk, `MONEYflow.Risk`, 0 % AI)
 
-> Governs `src/dotnet/SentiX.Risk/` and `tests/SentiX.Risk.Tests/`. Every rule below is mandatory and deterministic.
+> Governs `src/dotnet/MONEYflow.Risk/` and `tests/MONEYflow.Risk.Tests/`. Every rule below is mandatory and deterministic.
 
 ## 1. Architectural & Purity Constraints (Non-Negotiable)
 
-- **Assembly Boundary:** `src/dotnet/SentiX.Risk/SentiX.Risk.csproj` (`net10.0`, `<Nullable>enable</Nullable>`, `<ImplicitUsings>enable</ImplicitUsings>`) MUST remain a **zero-dependency pure assembly** with NO `<ProjectReference>` entries and NO runtime NuGet dependencies.
+- **Assembly Boundary:** `src/dotnet/MONEYflow.Risk/MONEYflow.Risk.csproj` (`net10.0`, `<Nullable>enable</Nullable>`, `<ImplicitUsings>enable</ImplicitUsings>`) MUST remain a **zero-dependency pure assembly** with NO `<ProjectReference>` entries and NO runtime NuGet dependencies.
 - **0 % AI / Zero Ambient Side Effects:**
-  - Zero references to `SentiX.DecisionSwarm`, LLM SDKs, `HttpClient`, file/network I/O, or random number generators.
+  - Zero references to `MONEYflow.DecisionSwarm`, LLM SDKs, `HttpClient`, file/network I/O, or random number generators.
   - Zero calls to `DateTime.UtcNow`, `DateTime.Now`, or `DateTimeOffset.UtcNow`; all time decisions use the injected `MarketClock`.
-- **100 % Branch Coverage:** `tests/SentiX.Risk.Tests` MUST achieve `100 %` line and branch coverage (`branch-rate == 1.0`) measured via Coverlet (`XPlat Code Coverage`).
+- **100 % Branch Coverage:** `tests/MONEYflow.Risk.Tests` MUST achieve `100 %` line and branch coverage (`branch-rate == 1.0`) measured via Coverlet (`XPlat Code Coverage`).
 
-## 2. Canonical Public C# Contract (`namespace SentiX.Risk`)
+## 2. Canonical Public C# Contract (`namespace MONEYflow.Risk`)
 
 ```csharp
-namespace SentiX.Risk;
+namespace MONEYflow.Risk;
 
 public enum TradingState
 {
