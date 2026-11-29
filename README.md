@@ -178,7 +178,7 @@ systemctl daemon-reload && systemctl enable --now moneyflow.service
 # 7. Verifikation (Host-Health liegt auf /health, nicht /api/health)
 systemctl is-active moneyflow.service
 docker compose ps
-# Erst bereit, wenn BEIDE Flags true sind; nach maximal 60 s hart abbrechen
+# Erst bereit, wenn BEIDE Flags true sind; Polling nach 60 s abbrechen (danach Fehlerausgabe)
 timeout 60 bash -c '
   until curl -fsS --max-time 3 http://127.0.0.1:8080/health > /root/moneyflow-cutover/health.json \
     && grep -q "\"nativeScorerReady\":true" /root/moneyflow-cutover/health.json \
