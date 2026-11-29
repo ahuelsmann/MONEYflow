@@ -1,5 +1,22 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
+  Badge,
+  Button,
+  Card,
+  FluentProvider,
+  MessageBar,
+  MessageBarBody,
+  MessageBarTitle,
+  TableCell,
+  TableRow,
+  Text,
+  makeStyles,
+  mergeClasses,
+  tokens,
+  webDarkTheme,
+  webLightTheme,
+} from '@fluentui/react-components'
+import {
   postKillSwitchAction,
   readTelemetry,
   resolveOrderExecution,
@@ -7,173 +24,386 @@ import {
   resolvePaperSwitchArmed,
   resolveTradingState,
   resolveVersion,
-  type Debate,
-  type Items,
-  type Order,
-  type Section,
 } from './telemetry'
+import { StatusHeader, type DashboardTab } from './StatusHeader'
+import { readStoredTheme, resolveIsDark, writeStoredTheme, type ThemePreference } from './theme'
+import {
+  DataList,
+  DataTable,
+  DebateList,
+  Heading,
+  OrdersTable,
+  UtcTime,
+  formatTradingStateLabel,
+  number,
+  readableStatus,
+  useViewStyles,
+  type BadgeColor,
+} from './views'
 
 type Telemetry = Awaited<ReturnType<typeof readTelemetry>>
 
-const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 })
-const price = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
-const date = new Intl.DateTimeFormat('en-GB', {
-  day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
+const useStyles = makeStyles({
+  root: {
+    minHeight: '100vh',
+    backgroundColor: tokens.colorNeutralBackground2,
+    color: tokens.colorNeutralForeground1,
+  },
+  main: {
+    maxWidth: '1440px',
+    margin: '0 auto',
+    padding: '20px 24px 48px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: tokens.spacingVerticalL,
+  },
+  kpiLabel: { color: tokens.colorNeutralForeground3 },
 })
 
-function readableStatus(value: string) {
-  return value.replaceAll('_', ' ').toLowerCase().replace(/^./, ch => ch.toUpperCase())
+export interface ShellProps {
+  telemetry?: Telemetry
+  lastChecked?: Date
+  nowMs: number
+  autoRefresh: boolean
+  onAutoRefreshChange: (value: boolean) => void
+  onRefresh: () => void
+  themePreference: ThemePreference
+  onThemeChange: (preference: ThemePreference) => void
+  activeTab: DashboardTab
+  onTabChange: (tab: DashboardTab) => void
+  confirmingResume: boolean
+  onConfirmingResumeChange: (value: boolean) => void
+  actionPending: 'halt' | 'resume' | null
+  actionError: string | null
+  onKillSwitch: (action: 'halt' | 'resume') => void
 }
 
-function formatTradingStateLabel(state: string | null) {
-  switch (state) {
-    case 'ACTIVE': return 'Active'
-    case 'HALTED_MANUAL': return 'Halted Manual'
-    case 'HALTED_DAILY_LOSS': return 'Halted Daily Loss'
-    case 'HALTED_SYSTEM_ERROR': return 'Halted System Error'
-    default: return 'Unavailable'
-  }
-}
-
-function orderStatusClass(status: string) {
-  const normalized = status.toUpperCase()
-  if (normalized.startsWith('REJECTED') || normalized.startsWith('FAILED')) {
-    return 'tag danger'
-  }
-  if (normalized === 'PENDING_SUBMIT' || normalized === 'DUPLICATE') {
-    return 'tag warning'
-  }
-  if (normalized === 'EXPIRED' || normalized === 'CANCELED' || normalized === 'CANCELLED') {
-    return 'tag'
-  }
-  if (
-    normalized === 'SUBMITTED' ||
-    normalized === 'NEW' ||
-    normalized === 'ACCEPTED' ||
-    normalized === 'PARTIALLY_FILLED' ||
-    normalized === 'FILLED'
-  ) {
-    return 'tag ready'
-  }
-  return 'tag'
-}
-
-function UtcTime({ value }: { value: string }) {
-  const timestamp = new Date(value)
-  return Number.isNaN(timestamp.getTime()) ? 'Unknown' : (
-    <time dateTime={value}>{date.format(timestamp)} UTC</time>
+function Kpi({ label, value }: { label: string; value: string }) {
+  const styles = useViewStyles()
+  const local = useStyles()
+  return (
+    <Card className={styles.card} size="small">
+      <Text size={200} className={local.kpiLabel}>{label}</Text>
+      <Text className={styles.kpiValue}>{value}</Text>
+    </Card>
   )
 }
 
-function DataList<T>({
-  section, empty, children,
-}: {
-  section: Section<Items<T>> | undefined
-  empty: string
-  children: (items: T[]) => ReactNode
-}) {
-  if (!section) return <p className="empty">Loading telemetry…</p>
-  if (section.state !== 'ready') {
-    return <p className="empty">{section.state === 'offline' ? 'Telemetry is temporarily offline.' : 'This host does not expose this telemetry.'}</p>
-  }
-  if (section.value.databaseConfigured === false) return <p className="empty">PostgreSQL is not configured.</p>
-  const { items, dropped } = section.value
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  const styles = useViewStyles()
+  const local = useStyles()
   return (
-    <>
-      {dropped > 0 && <p className="data-warning">{dropped} invalid {dropped === 1 ? 'row skipped' : 'rows skipped'}.</p>}
-      {items.length === 0 ? <p className="empty">{dropped > 0 ? 'No valid rows received.' : empty}</p> : children(items)}
-    </>
+    <Card className={styles.card} size="small">
+      <Text size={200} className={local.kpiLabel}>{label}</Text>
+      <Text weight="semibold" block>{children}</Text>
+    </Card>
   )
 }
 
-function Stage({ name, data }: { name: string; data: unknown }) {
+export function AppShell(props: ShellProps) {
+  const { telemetry, activeTab } = props
+  const styles = useStyles()
+  const view = useViewStyles()
+
+  const health = telemetry?.health.state === 'ready' ? telemetry.health.value : null
+  const overview = telemetry?.overview.state === 'ready' ? telemetry.overview.value : null
+  const appVersion = resolveVersion(health, overview)
+  const nativeState = overview?.nativeStatus ?? health?.native
+  const counts = overview?.counts
+  const orderExecution = resolveOrderExecution(health, overview)
+  const tradingState = resolveTradingState(health, overview)
+  const paperSwitchArmed = resolvePaperSwitchArmed(health, overview)
+  const paperExecutionConfigured = resolvePaperExecutionConfigured(health, overview)
+  const isHalted = Boolean(tradingState?.startsWith('HALTED'))
+  const databaseUnreachable = Boolean(health) && (tradingState === 'UNAVAILABLE' || health?.databaseReachable === false)
+  const controlsAvailable =
+    Boolean(health) &&
+    overview?.databaseConfigured !== false &&
+    tradingState !== 'UNAVAILABLE' &&
+    health?.databaseReachable !== false
+  const { actionPending, confirmingResume } = props
+
+  let executionColor: BadgeColor = 'subtle'
+  let executionText = 'Disabled (Shadow Only)'
+  if (paperSwitchArmed === true && paperExecutionConfigured === false) {
+    executionColor = 'danger'
+    executionText = 'Paper Switch Armed · Credentials Missing (Fail-Closed)'
+  } else if (paperSwitchArmed === true && tradingState === 'ACTIVE') {
+    executionColor = 'warning'
+    executionText = 'Paper Armed (paper-api.alpaca.markets)'
+  } else if (paperSwitchArmed === true) {
+    executionColor = 'danger'
+    executionText = 'Paper Switch Armed · Halted'
+  } else if (paperSwitchArmed === null && orderExecution === true) {
+    executionColor = 'warning'
+    executionText = 'Paper Armed (paper-api.alpaca.markets)'
+  } else if (paperSwitchArmed === null && orderExecution === null) {
+    executionColor = 'danger'
+    executionText = 'Unverified'
+  }
+  const tradingColor: BadgeColor = tradingState === 'ACTIVE' ? 'success' : isHalted ? 'danger' : 'subtle'
+
+  const count = (value: number | null | undefined) => (value != null ? number.format(value) : '—')
+
   return (
-    <div className="stage">
-      <h3>{name}</h3>
-      {data == null ? <p className="muted">No result recorded.</p> : (
-        <pre>{typeof data === 'string' ? data : JSON.stringify(data, null, 2)}</pre>
-      )}
+    <div className={styles.root}>
+      <StatusHeader
+        appVersion={appVersion}
+        telemetryLoaded={Boolean(telemetry)}
+        hostOnline={Boolean(health)}
+        lastChecked={props.lastChecked}
+        nowMs={props.nowMs}
+        autoRefresh={props.autoRefresh}
+        onAutoRefreshChange={props.onAutoRefreshChange}
+        onRefresh={props.onRefresh}
+        themePreference={props.themePreference}
+        onThemeChange={props.onThemeChange}
+        activeTab={activeTab}
+        onTabChange={props.onTabChange}
+      />
+      <main className={styles.main}>
+        <Text size={200} className={view.muted}>
+          Phase {overview?.phase ?? health?.phase ?? '4'} · Paper-only execution &amp; read-only telemetry
+        </Text>
+
+        {databaseUnreachable && (
+          <MessageBar intent="error" role="alert">
+            <MessageBarBody>
+              PostgreSQL is unreachable — trading state cannot be verified and paper execution is blocked fail-closed.
+            </MessageBarBody>
+          </MessageBar>
+        )}
+        {isHalted && tradingState && (
+          <MessageBar intent="error" role="alert">
+            <MessageBarBody>
+              <MessageBarTitle>Kill-Switch Engaged · {readableStatus(tradingState)}</MessageBarTitle>
+              All paper order submissions are blocked fail-closed until trading state returns to Active.
+            </MessageBarBody>
+          </MessageBar>
+        )}
+        {paperSwitchArmed === true && paperExecutionConfigured !== false && tradingState === 'ACTIVE' && (
+          <MessageBar intent="warning" role="status">
+            <MessageBarBody>
+              Paper Armed (paper-api.alpaca.markets) — HardRiskManager-approved proposals dispatch Long-Only whole-share bracket orders to Alpaca Paper API.
+            </MessageBarBody>
+          </MessageBar>
+        )}
+        {paperSwitchArmed === null && orderExecution === null && (
+          <MessageBar intent="error" role="alert">
+            <MessageBarBody>The host has not confirmed execution mode status.</MessageBarBody>
+          </MessageBar>
+        )}
+        {props.actionError && (
+          <MessageBar intent="error" role="alert">
+            <MessageBarBody>{props.actionError}</MessageBarBody>
+          </MessageBar>
+        )}
+
+        {activeTab === 'overview' && (
+          <div className={view.stack} role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
+            <section aria-labelledby="kill-switch" className={view.stack}>
+              <Heading
+                id="kill-switch"
+                aside={props.lastChecked && (
+                  <Text size={200} className={view.muted}>Last checked <UtcTime value={props.lastChecked.toISOString()} /></Text>
+                )}
+              >
+                Kill-switch &amp; execution mode
+              </Heading>
+              <div className={view.grid}>
+                <Fact label="Trading State">
+                  <Badge appearance="tint" color={tradingColor} shape="rounded">{formatTradingStateLabel(tradingState)}</Badge>
+                </Fact>
+                <Fact label="Execution Mode">
+                  <Badge appearance="tint" color={executionColor} shape="rounded">{executionText}</Badge>
+                </Fact>
+                <Fact label="Native Scorer">{nativeState ? readableStatus(nativeState) : 'Unknown'}</Fact>
+                <Fact label="Decision Swarm">
+                  {overview?.decisionSwarmConfigured === false
+                    ? 'Not configured'
+                    : counts?.debates != null ? number.format(counts.debates) + ' debates' : 'No telemetry'}
+                </Fact>
+              </div>
+
+              <Card className={view.card} size="small">
+                <div className={view.operator}>
+                  {tradingState === 'ACTIVE' && (
+                    <Button
+                      className={view.danger}
+                      disabled={!controlsAvailable || actionPending !== null}
+                      onClick={() => props.onKillSwitch('halt')}
+                    >
+                      {actionPending === 'halt' ? 'Engaging kill-switch…' : 'Engage Kill-Switch (HALT)'}
+                    </Button>
+                  )}
+
+                  {tradingState === 'HALTED_MANUAL' && !confirmingResume && (
+                    <Button
+                      disabled={!controlsAvailable || actionPending !== null}
+                      onClick={() => props.onConfirmingResumeChange(true)}
+                    >
+                      Resume to Active
+                    </Button>
+                  )}
+
+                  {tradingState === 'HALTED_MANUAL' && confirmingResume && (
+                    <div className={view.operator} role="group" aria-label="Confirm manual resume">
+                      <Text className={view.muted}>Re-arm trading state to Active?</Text>
+                      <Button
+                        className={view.warning}
+                        disabled={!controlsAvailable || actionPending !== null}
+                        onClick={() => props.onKillSwitch('resume')}
+                      >
+                        {actionPending === 'resume' ? 'Resuming…' : 'Confirm Resume'}
+                      </Button>
+                      <Button disabled={actionPending !== null} onClick={() => props.onConfirmingResumeChange(false)}>
+                        Cancel
+                      </Button>
+                    </div>
+                  )}
+
+                  {(tradingState === 'HALTED_DAILY_LOSS' || tradingState === 'HALTED_SYSTEM_ERROR') && (
+                    <MessageBar intent="warning">
+                      <MessageBarBody>
+                        Manual UI resume is locked by the hard-risk circuit breaker (database recovery required).
+                      </MessageBarBody>
+                    </MessageBar>
+                  )}
+
+                  {!controlsAvailable && (
+                    <Text className={view.muted}>
+                      {overview?.databaseConfigured === false
+                        ? 'Operator kill-switch controls require PostgreSQL to be configured.'
+                        : 'Connect to a live host with PostgreSQL to operate the persisted kill-switch.'}
+                    </Text>
+                  )}
+                </div>
+              </Card>
+
+              <div className={view.grid}>
+                <Kpi label="Events" value={count(counts?.events)} />
+                <Kpi label="Fast-path passes" value={count(counts?.fastPathPassed)} />
+                <Kpi label="Risk approvals" value={count(counts?.riskApproved)} />
+                <Kpi
+                  label="Paper orders"
+                  value={counts?.ordersSubmitted != null && counts?.ordersTotal != null
+                    ? `${number.format(counts.ordersSubmitted)} / ${number.format(counts.ordersTotal)}`
+                    : '—'}
+                />
+                <Kpi label="Cached quotes" value={count(counts?.cachedQuotes)} />
+              </div>
+            </section>
+          </div>
+        )}
+
+        {activeTab === 'swarm' && (
+          <section className={view.stack} role="tabpanel" id="panel-swarm" aria-labelledby="tab-swarm">
+            <Heading id="debates">Live debates</Heading>
+            <DataList section={telemetry?.debates} empty="No debates have been recorded.">
+              {items => <DebateList items={items} />}
+            </DataList>
+          </section>
+        )}
+
+        {activeTab === 'orders' && (
+          <section className={view.stack} role="tabpanel" id="panel-orders" aria-labelledby="tab-orders">
+            <Heading id="orders">Paper orders audit</Heading>
+            <DataList section={telemetry?.orders} empty="No paper orders have been recorded.">
+              {items => <OrdersTable items={items} />}
+            </DataList>
+          </section>
+        )}
+
+        {activeTab === 'market' && (
+          <div className={mergeClasses(view.twoCol)} role="tabpanel" id="panel-market" aria-labelledby="tab-market">
+            <section aria-labelledby="quotes" className={view.stack}>
+              <Heading id="quotes">Live IEX quotes</Heading>
+              <DataList section={telemetry?.quotes} empty="No IEX quotes are cached.">
+                {items => (
+                  <DataTable label="Live IEX quotes" columns={['Symbol', 'Bid', 'Ask', 'Mid', 'Spread (bps)', 'As of']}>
+                    {items.map(quote => (
+                      <TableRow key={quote.symbol}>
+                        <TableCell><Text weight="semibold">{quote.symbol}</Text></TableCell>
+                        <TableCell>{number.format(quote.bidPrice)}</TableCell>
+                        <TableCell>{number.format(quote.askPrice)}</TableCell>
+                        <TableCell>{number.format(quote.midPrice)}</TableCell>
+                        <TableCell>{quote.spreadBps == null ? '—' : number.format(quote.spreadBps)}</TableCell>
+                        <TableCell className={view.nowrap}><UtcTime value={quote.timestampUtc} /></TableCell>
+                      </TableRow>
+                    ))}
+                  </DataTable>
+                )}
+              </DataList>
+            </section>
+
+            <section aria-labelledby="calendar" className={view.stack}>
+              <Heading id="calendar">14-day calendar</Heading>
+              <DataList section={telemetry?.calendar} empty="No events are scheduled in the next 14 days.">
+                {items => (
+                  <DataTable label="14-day calendar" columns={['Event', 'Type', 'Symbol', 'Scheduled', 'Session', 'Source']}>
+                    {items.map(event => (
+                      <TableRow key={event.id}>
+                        <TableCell><Text weight="semibold">{event.title}</Text></TableCell>
+                        <TableCell>{event.eventType}</TableCell>
+                        <TableCell>{event.ticker ?? '—'}</TableCell>
+                        <TableCell className={view.nowrap}><UtcTime value={event.scheduledAtUtc} /></TableCell>
+                        <TableCell>{event.session ?? '—'}</TableCell>
+                        <TableCell>{event.source}</TableCell>
+                      </TableRow>
+                    ))}
+                  </DataTable>
+                )}
+              </DataList>
+            </section>
+          </div>
+        )}
+      </main>
     </div>
   )
 }
 
-function DebateCard({ debate }: { debate: Debate }) {
-  const risk = debate.riskEvaluation
-  return (
-    <details className="debate">
-      <summary>
-        <span className="debate-title">
-          <strong>{debate.headline}</strong>
-          <span className="muted">{debate.source} · <UtcTime value={debate.publishedAtUtc} /></span>
-        </span>
-        <span className="tag">{debate.ticker ? debate.ticker + ' · ' : ''}{readableStatus(debate.finalAction)}</span>
-      </summary>
-      <div className="debate-body">
-        <Stage name="FactAnalyst" data={debate.fact} />
-        <div className="parallel" aria-label="Parallel agents">
-          <Stage name="BullAgent" data={debate.bull} />
-          <Stage name="BearAgent" data={debate.bear} />
-          <Stage name="SoftRiskAgent" data={debate.softRisk} />
-        </div>
-        <Stage name="JudgeAgent" data={debate.judge} />
-        <div className="stage">
-          <h3>HardRiskManager · Verdict</h3>
-          {risk ? (
-            <>
-              <p>{risk.approved ? 'Risk approved' : 'Risk rejected'}{risk.tradingState ? ' · ' + readableStatus(risk.tradingState) : ''}</p>
-              {risk.rejectionReason && <p>{risk.rejectionReason}</p>}
-              {risk.calculatedQty != null && <p>Calculated quantity {number.format(risk.calculatedQty)}</p>}
-              {Array.isArray(risk.violations) && risk.violations.length > 0 ? (
-                <ul>{risk.violations.map((violation: unknown, index) => (
-                  <li key={index}>{typeof violation === 'string' ? violation : JSON.stringify(violation)}</li>
-                ))}</ul>
-              ) : <p className="muted">No violations reported.</p>}
-            </>
-          ) : <p className="muted">No verdict recorded.</p>}
-        </div>
-      </div>
-    </details>
-  )
-}
-
-function OrdersTable({ items }: { items: Order[] }) {
-  return (
-    <div className="table-scroll" tabIndex={0}>
-      <table>
-        <thead>
-          <tr>
-            {['Symbol', 'Side', 'Qty', 'Limit', 'Stop Loss', 'Take Profit', 'Status', 'Client Order ID', 'Updated'].map(label => (
-              <th key={label} scope="col">{label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {items.map(order => (
-            <tr key={order.clientOrderId}>
-              <th scope="row">{order.symbol}</th>
-              <td>{order.side}</td>
-              <td>{number.format(order.qty)}</td>
-              <td>{order.limitPrice == null ? '—' : price.format(order.limitPrice)}</td>
-              <td>{order.stopLossPrice == null ? '—' : price.format(order.stopLossPrice)}</td>
-              <td>{order.takeProfitPrice == null ? '—' : price.format(order.takeProfitPrice)}</td>
-              <td><span className={orderStatusClass(order.status)}>{readableStatus(order.status)}</span></td>
-              <td><code className="order-id">{order.clientOrderId}</code></td>
-              <td><UtcTime value={order.updatedAtUtc} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
+function systemPrefersDark() {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)').matches
+    : false
 }
 
 export default function App() {
   const [telemetry, setTelemetry] = useState<Telemetry>()
   const [lastChecked, setLastChecked] = useState<Date>()
+  const [nowMs, setNowMs] = useState(() => Date.now())
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [confirmingResume, setConfirmingResume] = useState(false)
   const [actionPending, setActionPending] = useState<'halt' | 'resume' | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<DashboardTab>('overview')
+  const [themePreference, setThemePreference] = useState<ThemePreference>(() => readStoredTheme())
+  const [prefersDark, setPrefersDark] = useState(systemPrefersDark)
+
+  const isDark = resolveIsDark(themePreference, prefersDark)
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia('(prefers-color-scheme: dark)')
+    const listener = (event: MediaQueryListEvent) => setPrefersDark(event.matches)
+    setPrefersDark(query.matches)
+    query.addEventListener('change', listener)
+    return () => query.removeEventListener('change', listener)
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = isDark ? 'dark' : 'light'
+  }, [isDark])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 5000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const changeTheme = useCallback((preference: ThemePreference) => {
+    setThemePreference(preference)
+    writeStoredTheme(preference)
+  }, [])
 
   const refreshNow = useCallback(async (parentSignal?: AbortSignal) => {
     const signal = parentSignal
@@ -183,6 +413,7 @@ export default function App() {
     if (parentSignal?.aborted) return
     setTelemetry(data)
     setLastChecked(new Date())
+    setNowMs(Date.now())
   }, [])
 
   useEffect(() => {
@@ -206,20 +437,7 @@ export default function App() {
   const health = telemetry?.health.state === 'ready' ? telemetry.health.value : null
   const overview = telemetry?.overview.state === 'ready' ? telemetry.overview.value : null
   const appVersion = resolveVersion(health, overview)
-  const nativeState = overview?.nativeStatus ?? health?.native
-  const systemStatus = !telemetry ? 'Checking host' : health ? 'Host online' : 'Host unreachable'
-  const counts = overview?.counts
-  const orderExecution = resolveOrderExecution(health, overview)
   const tradingState = resolveTradingState(health, overview)
-  const paperSwitchArmed = resolvePaperSwitchArmed(health, overview)
-  const paperExecutionConfigured = resolvePaperExecutionConfigured(health, overview)
-  const isHalted = Boolean(tradingState?.startsWith('HALTED'))
-  const databaseUnreachable = Boolean(health) && (tradingState === 'UNAVAILABLE' || health?.databaseReachable === false)
-  const controlsAvailable =
-    Boolean(health) &&
-    overview?.databaseConfigured !== false &&
-    tradingState !== 'UNAVAILABLE' &&
-    health?.databaseReachable !== false
 
   useEffect(() => {
     document.title = `SentiX · Shadow Dashboard (v${appVersion})`
@@ -251,241 +469,28 @@ export default function App() {
     }
   }
 
-  let executionBadgeClass = 'tag'
-  let executionBadgeText = 'Disabled (Shadow Only)'
-  if (paperSwitchArmed === true && paperExecutionConfigured === false) {
-    executionBadgeClass = 'tag danger'
-    executionBadgeText = 'Paper Switch Armed · Credentials Missing (Fail-Closed)'
-  } else if (paperSwitchArmed === true && tradingState === 'ACTIVE') {
-    executionBadgeClass = 'tag warning'
-    executionBadgeText = 'Paper Armed (paper-api.alpaca.markets)'
-  } else if (paperSwitchArmed === true) {
-    executionBadgeClass = 'tag danger'
-    executionBadgeText = 'Paper Switch Armed · Halted'
-  } else if (paperSwitchArmed === null && orderExecution === true) {
-    executionBadgeClass = 'tag warning'
-    executionBadgeText = 'Paper Armed (paper-api.alpaca.markets)'
-  } else if (paperSwitchArmed === null && orderExecution === null) {
-    executionBadgeClass = 'tag danger'
-    executionBadgeText = 'Unverified'
-  }
-
-  const tradingStateClass = tradingState === 'ACTIVE'
-    ? 'tag ready'
-    : isHalted
-      ? 'tag danger'
-      : 'tag'
-
   return (
-    <main>
-      <header className="header">
-        <div>
-          <div className="product-row">
-            <p className="product">SentiX</p>
-            <span className="version-badge" aria-label="Application version">v{appVersion}</span>
-          </div>
-          <h1>Shadow Dashboard</h1>
-          <p className="muted">Phase {overview?.phase ?? health?.phase ?? '4'} · Paper-only execution &amp; read-only telemetry</p>
-        </div>
-        <div className="toolbar">
-          <span className={health ? 'tag ready' : 'tag'}>{systemStatus}</span>
-          <label className="refresh-toggle">
-            <input type="checkbox" checked={autoRefresh} onChange={event => setAutoRefresh(event.target.checked)} />
-            Auto-refresh
-          </label>
-        </div>
-      </header>
-
-      <section aria-labelledby="kill-switch">
-        <div className="section-heading">
-          <h2 id="kill-switch">Kill-switch &amp; execution mode</h2>
-          {lastChecked && <p className="muted">Last checked <UtcTime value={lastChecked.toISOString()} /></p>}
-        </div>
-
-        <div className="kill-switch-panel">
-          <dl className="system-grid">
-            <div>
-              <dt>Trading State</dt>
-              <dd><span className={tradingStateClass}>{formatTradingStateLabel(tradingState)}</span></dd>
-            </div>
-            <div>
-              <dt>Execution Mode</dt>
-              <dd><span className={executionBadgeClass}>{executionBadgeText}</span></dd>
-            </div>
-            <div>
-              <dt>Native Scorer</dt>
-              <dd>{nativeState ? readableStatus(nativeState) : 'Unknown'}</dd>
-            </div>
-            <div>
-              <dt>Decision Swarm</dt>
-              <dd>{overview?.decisionSwarmConfigured === false ? 'Not configured' : counts?.debates != null ? number.format(counts.debates) + ' debates' : 'No telemetry'}</dd>
-            </div>
-          </dl>
-
-          {databaseUnreachable && (
-            <p className="safety-alert" role="alert">
-              PostgreSQL is unreachable — trading state cannot be verified and paper execution is blocked fail-closed.
-            </p>
-          )}
-
-          {isHalted && tradingState && (
-            <div className="safety-alert" role="alert">
-              <strong>Kill-Switch Engaged · {readableStatus(tradingState)}</strong>
-              <span>All paper order submissions are blocked fail-closed until trading state returns to Active.</span>
-            </div>
-          )}
-
-          {paperSwitchArmed === true && paperExecutionConfigured !== false && tradingState === 'ACTIVE' && (
-            <p className="paper-armed-notice" role="status">
-              Paper Armed (paper-api.alpaca.markets) — HardRiskManager-approved proposals dispatch Long-Only whole-share bracket orders to Alpaca Paper API.
-            </p>
-          )}
-
-          {paperSwitchArmed === null && orderExecution === null && (
-            <p className="safety-alert" role="alert">
-              The host has not confirmed execution mode status.
-            </p>
-          )}
-
-          <div className="operator-controls">
-            {tradingState === 'ACTIVE' && (
-              <button
-                type="button"
-                className="btn danger"
-                disabled={!controlsAvailable || actionPending !== null}
-                onClick={() => void handleKillSwitch('halt')}
-              >
-                {actionPending === 'halt' ? 'Engaging kill-switch…' : 'Engage Kill-Switch (HALT)'}
-              </button>
-            )}
-
-            {tradingState === 'HALTED_MANUAL' && !confirmingResume && (
-              <button
-                type="button"
-                className="btn"
-                disabled={!controlsAvailable || actionPending !== null}
-                onClick={() => {
-                  setActionError(null)
-                  setConfirmingResume(true)
-                }}
-              >
-                Resume to Active
-              </button>
-            )}
-
-            {tradingState === 'HALTED_MANUAL' && confirmingResume && (
-              <div className="confirm-bar" role="group" aria-label="Confirm manual resume">
-                <span className="muted">Re-arm trading state to Active?</span>
-                <button
-                  type="button"
-                  className="btn warning"
-                  disabled={!controlsAvailable || actionPending !== null}
-                  onClick={() => void handleKillSwitch('resume')}
-                >
-                  {actionPending === 'resume' ? 'Resuming…' : 'Confirm Resume'}
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={actionPending !== null}
-                  onClick={() => setConfirmingResume(false)}
-                >
-                  Cancel
-                </button>
-              </div>
-            )}
-
-            {(tradingState === 'HALTED_DAILY_LOSS' || tradingState === 'HALTED_SYSTEM_ERROR') && (
-              <p className="circuit-lock-note">
-                Manual UI resume is locked by the hard-risk circuit breaker (database recovery required).
-              </p>
-            )}
-
-            {!controlsAvailable && (
-              <p className="muted">
-                {overview?.databaseConfigured === false
-                  ? 'Operator kill-switch controls require PostgreSQL to be configured.'
-                  : 'Connect to a live host with PostgreSQL to operate the persisted kill-switch.'}
-              </p>
-            )}
-          </div>
-
-          {actionError && (
-            <p className="safety-alert" role="alert">{actionError}</p>
-          )}
-        </div>
-
-        <dl className="metrics">
-          <div><dt>Events</dt><dd>{counts?.events != null ? number.format(counts.events) : '—'}</dd></div>
-          <div><dt>Fast-path passes</dt><dd>{counts?.fastPathPassed != null ? number.format(counts.fastPathPassed) : '—'}</dd></div>
-          <div><dt>Risk approvals</dt><dd>{counts?.riskApproved != null ? number.format(counts.riskApproved) : '—'}</dd></div>
-          <div>
-            <dt>Paper orders</dt>
-            <dd>
-              {counts?.ordersSubmitted != null && counts?.ordersTotal != null
-                ? `${number.format(counts.ordersSubmitted)} / ${number.format(counts.ordersTotal)}`
-                : '—'}
-            </dd>
-          </div>
-          <div><dt>Cached quotes</dt><dd>{counts?.cachedQuotes != null ? number.format(counts.cachedQuotes) : '—'}</dd></div>
-        </dl>
-      </section>
-
-      <section aria-labelledby="orders">
-        <div className="section-heading"><h2 id="orders">Paper orders audit</h2></div>
-        <DataList section={telemetry?.orders} empty="No paper orders have been recorded.">
-          {items => <OrdersTable items={items} />}
-        </DataList>
-      </section>
-
-      <section aria-labelledby="debates">
-        <div className="section-heading"><h2 id="debates">Live debates</h2></div>
-        <DataList section={telemetry?.debates} empty="No debates have been recorded.">
-          {items => items.map(debate => <DebateCard key={debate.proposalId} debate={debate} />)}
-        </DataList>
-      </section>
-
-      <div className="tables">
-        <section aria-labelledby="quotes">
-          <div className="section-heading"><h2 id="quotes">Live IEX quotes</h2></div>
-          <DataList section={telemetry?.quotes} empty="No IEX quotes are cached.">
-            {items => (
-              <div className="table-scroll" tabIndex={0}>
-                <table>
-                  <thead><tr>{['Symbol', 'Bid', 'Ask', 'Mid', 'Spread (bps)', 'As of'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-                  <tbody>{items.map(quote => (
-                    <tr key={quote.symbol}>
-                      <th scope="row">{quote.symbol}</th>
-                      <td>{number.format(quote.bidPrice)}</td><td>{number.format(quote.askPrice)}</td>
-                      <td>{number.format(quote.midPrice)}</td><td>{quote.spreadBps == null ? '—' : number.format(quote.spreadBps)}</td>
-                      <td><UtcTime value={quote.timestampUtc} /></td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            )}
-          </DataList>
-        </section>
-
-        <section aria-labelledby="calendar">
-          <div className="section-heading"><h2 id="calendar">14-day calendar</h2></div>
-          <DataList section={telemetry?.calendar} empty="No events are scheduled in the next 14 days.">
-            {items => (
-              <div className="table-scroll" tabIndex={0}>
-                <table>
-                  <thead><tr>{['Event', 'Type', 'Symbol', 'Scheduled', 'Session', 'Source'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-                  <tbody>{items.map(event => (
-                    <tr key={event.id}>
-                      <th scope="row">{event.title}</th><td>{event.eventType}</td><td>{event.ticker ?? '—'}</td>
-                      <td><UtcTime value={event.scheduledAtUtc} /></td><td>{event.session ?? '—'}</td><td>{event.source}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            )}
-          </DataList>
-        </section>
-      </div>
-    </main>
+    <FluentProvider theme={isDark ? webDarkTheme : webLightTheme}>
+      <AppShell
+        telemetry={telemetry}
+        lastChecked={lastChecked}
+        nowMs={nowMs}
+        autoRefresh={autoRefresh}
+        onAutoRefreshChange={setAutoRefresh}
+        onRefresh={() => void refreshNow()}
+        themePreference={themePreference}
+        onThemeChange={changeTheme}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        confirmingResume={confirmingResume}
+        onConfirmingResumeChange={value => {
+          setActionError(null)
+          setConfirmingResume(value)
+        }}
+        actionPending={actionPending}
+        actionError={actionError}
+        onKillSwitch={action => void handleKillSwitch(action)}
+      />
+    </FluentProvider>
   )
 }

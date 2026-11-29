@@ -38,7 +38,7 @@ public sealed class HostTests
         Assert.True(response.Headers.CacheControl?.NoStore);
         using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("ok", payload.RootElement.GetProperty("status").GetString());
-        Assert.Equal("0.4.0", payload.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.5.0", payload.RootElement.GetProperty("version").GetString());
         Assert.Equal("unavailable", payload.RootElement.GetProperty("native").GetString());
         Assert.Equal(4, payload.RootElement.GetProperty("phase").GetInt32());
         Assert.Equal("UNAVAILABLE", payload.RootElement.GetProperty("tradingState").GetString());
@@ -50,7 +50,7 @@ public sealed class HostTests
         using var overviewResponse = await client.GetAsync("/api/overview");
         Assert.Equal(HttpStatusCode.OK, overviewResponse.StatusCode);
         using var overviewPayload = JsonDocument.Parse(await overviewResponse.Content.ReadAsStringAsync());
-        Assert.Equal("0.4.0", overviewPayload.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.5.0", overviewPayload.RootElement.GetProperty("version").GetString());
 
         var workers = factory.Services.GetServices<IHostedService>().OfType<BackgroundService>().ToArray();
         await Assert.Single(workers.OfType<AlpacaNewsCollector>()).ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(5));
@@ -61,10 +61,10 @@ public sealed class HostTests
     }
 
     [Theory]
-    [InlineData("0.4.0", "0.4.0")]
-    [InlineData("v0.4.0", "0.4.0")]
-    [InlineData("0.4.0+42c9af79dcaf3895", "0.4.0+42c9af7")]
-    [InlineData("  ", "0.4.0")]
+    [InlineData("0.5.0", "0.5.0")]
+    [InlineData("v0.5.0", "0.5.0")]
+    [InlineData("0.5.0+42c9af79dcaf3895", "0.5.0+42c9af7")]
+    [InlineData("  ", "0.5.0")]
     public void ResolveHostVersionFormatsCleanVersionStrings(string raw, string expected)
     {
         Assert.Equal(expected, TelemetryEndpoints.ResolveHostVersion(raw));

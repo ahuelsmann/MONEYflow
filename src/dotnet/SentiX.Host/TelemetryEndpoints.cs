@@ -12,7 +12,7 @@ namespace SentiX.Host;
 
 internal static class TelemetryEndpoints
 {
-    internal const string DefaultHostVersion = "0.4.0";
+    internal const string DefaultHostVersion = "0.5.0";
     internal static readonly string HostVersion = ResolveHostVersion();
 
     internal static string ResolveHostVersion(string? rawInformationalVersion = null)

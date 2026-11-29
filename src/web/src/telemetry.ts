@@ -3,7 +3,7 @@ declare const __APP_VERSION__: string | undefined
 export const BUILD_VERSION =
   typeof __APP_VERSION__ === 'string' && __APP_VERSION__.trim().length > 0
     ? __APP_VERSION__.trim()
-    : '0.4.0'
+    : '0.5.0'
 
 export type Health = {
   status: string
