@@ -182,12 +182,15 @@ docker compose ps
 healthy=0
 deadline=$((SECONDS + 60))
 while [ "$SECONDS" -lt "$deadline" ]; do
-  if curl -fsS --max-time 3 http://127.0.0.1:8080/health > /root/moneyflow-cutover/health.json \
+  rem=$((deadline - SECONDS))
+  [ "$rem" -le 0 ] && break
+  if curl -fsS --max-time $((rem < 3 ? rem : 3)) http://127.0.0.1:8080/health > /root/moneyflow-cutover/health.json \
     && grep -q '"nativeScorerReady":true' /root/moneyflow-cutover/health.json \
     && grep -q '"databaseReachable":true' /root/moneyflow-cutover/health.json; then
     healthy=1; break
   fi
-  [ "$SECONDS" -lt "$deadline" ] && sleep 2
+  rem=$((deadline - SECONDS))
+  [ "$rem" -gt 0 ] && sleep $((rem < 2 ? rem : 2))
 done
 [ "$healthy" -eq 1 ] || { echo "MONEYflow /health nicht vollständig bereit:" >&2; cat /root/moneyflow-cutover/health.json >&2 || true; exit 1; }
 ```
