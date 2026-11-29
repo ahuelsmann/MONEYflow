@@ -131,6 +131,101 @@ public sealed class UniverseAndXTests
         Assert.Equal("First post", marketEvent.Headline);
     }
 
+    [Fact]
+    public async Task WorkerMigratesLegacySentixRuleAndKeepsIngesting()
+    {
+        var config = UniverseConfigLoader.Load(UniversePath);
+        var rule = XRuleBuilder.Build(config)!;
+        using var handler = new LegacyRuleMigrationHandler(rule);
+        using var http = new HttpClient(handler);
+        var pipeline = new RecordingPipeline(() => { });
+        using var worker = new XIngestionWorker(new XOptions("test-token", 1), config, pipeline,
+            http, TimeProvider.System, NullLogger<XIngestionWorker>.Instance);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        await worker.StartAsync(deadline.Token);
+        var marketEvent = await pipeline.Received.Task.WaitAsync(deadline.Token);
+        await worker.StopAsync(deadline.Token);
+
+        Assert.Equal(["legacy-1"], handler.DeletedIds);
+        Assert.Equal([(rule, XIngestionWorker.RuleTag)], handler.AddedRules);
+        Assert.Equal(1, handler.StreamRequests);
+        Assert.Equal("x:1", marketEvent.EventId);
+    }
+
+    [Fact]
+    public async Task WorkerRefusesForeignStreamRulesFailClosed()
+    {
+        var config = UniverseConfigLoader.Load(UniversePath);
+        using var handler = new LegacyRuleMigrationHandler(XRuleBuilder.Build(config)!, existingTag: "someone-else");
+        using var http = new HttpClient(handler);
+        var pipeline = new RecordingPipeline(() => { });
+        using var worker = new XIngestionWorker(new XOptions("test-token", 1), config, pipeline,
+            http, TimeProvider.System, NullLogger<XIngestionWorker>.Instance);
+        using var cts = new CancellationTokenSource();
+
+        await worker.StartAsync(cts.Token);
+        await handler.RulesRead.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await cts.CancelAsync();
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Empty(handler.DeletedIds);
+        Assert.Empty(handler.AddedRules);
+        Assert.Equal(0, handler.StreamRequests);
+        Assert.Equal(0, pipeline.Processed);
+    }
+
+    private sealed class LegacyRuleMigrationHandler(string rule, string existingTag = XIngestionWorker.LegacyRuleTag)
+        : HttpMessageHandler
+    {
+        private (string Id, string Value, string Tag)[] _rules = [("legacy-1", rule, existingTag)];
+
+        public List<string> DeletedIds { get; } = [];
+        public List<(string Value, string Tag)> AddedRules { get; } = [];
+        public int StreamRequests { get; private set; }
+        public TaskCompletionSource RulesRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TrackingStream Stream { get; } = new("""
+            {"data":{"id":"1","author_id":"8","text":"First post","created_at":"2026-02-02T09:00:00Z"},"includes":{"users":[{"id":"8","username":"WhiteHouse"}]}}
+            """);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (!request.RequestUri!.AbsolutePath.EndsWith("/rules", StringComparison.Ordinal))
+            {
+                StreamRequests++;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(Stream) };
+            }
+
+            if (request.Method == HttpMethod.Post)
+            {
+                using var body = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+                if (body.RootElement.TryGetProperty("delete", out var delete))
+                {
+                    var ids = delete.GetProperty("ids").EnumerateArray().Select(id => id.GetString()!).ToArray();
+                    DeletedIds.AddRange(ids);
+                    _rules = _rules.Where(existing => !ids.Contains(existing.Id)).ToArray();
+                }
+                else
+                {
+                    foreach (var added in body.RootElement.GetProperty("add").EnumerateArray())
+                    {
+                        var entry = (added.GetProperty("value").GetString()!, added.GetProperty("tag").GetString()!);
+                        AddedRules.Add(entry);
+                        _rules = [.. _rules, ($"new-{AddedRules.Count}", entry.Item1, entry.Item2)];
+                    }
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { meta = new { } }) };
+            }
+
+            RulesRead.TrySetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { data = _rules.Select(r => new { id = r.Id, value = r.Value, tag = r.Tag }) })
+            };
+        }
+    }
+
     private sealed class FilteredStreamHandler(string rule) : HttpMessageHandler
     {
         public int StreamRequests { get; private set; }

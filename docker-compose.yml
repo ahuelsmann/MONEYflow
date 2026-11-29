@@ -24,7 +24,11 @@ services:
     environment:
       MONEYFLOW_SOCKET_PATH: /run/moneyflow/native.sock
       MONEYFLOW_CONFIG_PATH: /config/universe.json
-      MONEYFLOW_ONNX_MODEL: /models/finbert-int8.onnx
+      MONEYFLOW_ENGINE_MODE: ${MONEYFLOW_ENGINE_MODE:-auto}
+      MONEYFLOW_MODEL_PATH: ${MONEYFLOW_MODEL_PATH:-/models/finbert-int8.onnx}
+      MONEYFLOW_VOCAB_PATH: ${MONEYFLOW_VOCAB_PATH:-/models/vocab.txt}
+      MONEYFLOW_FINBERT_LABELS: ${MONEYFLOW_FINBERT_LABELS:-positive,negative,neutral}
+      MONEYFLOW_ONNX_INTRA_OP_THREADS: ${MONEYFLOW_ONNX_INTRA_OP_THREADS:-1}
     volumes:
       - ipc_socket:/run/moneyflow
       - ./config:/config:ro

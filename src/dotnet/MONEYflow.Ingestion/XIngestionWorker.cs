@@ -20,7 +20,10 @@ public sealed class XIngestionWorker(
     private const string RulesUrl = "https://api.x.com/2/tweets/search/stream/rules";
     private const string StreamUrl = "https://api.x.com/2/tweets/search/stream" +
         "?tweet.fields=author_id,created_at,referenced_tweets&expansions=author_id&user.fields=username";
-    private const string RuleTag = "moneyflow-allowlist";
+    internal const string RuleTag = "moneyflow-allowlist";
+
+    // Persisted by the pre-#2 SentiX build on the retained SentiX2026 X app; migrated (deleted + replaced) on first sync.
+    internal const string LegacyRuleTag = "sentix-allowlist";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -113,12 +116,12 @@ public sealed class XIngestionWorker(
     {
         using var request = Request(HttpMethod.Get, RulesUrl);
         var rules = await ReadRulesAsync(request, token);
-        if (rules.Any(existing => existing.Tag != RuleTag))
+        if (rules.Any(existing => existing.Tag is not (RuleTag or LegacyRuleTag)))
         {
             throw new InvalidDataException("X stream contains rules outside the MONEYflow allowlist.");
         }
 
-        if (rules.Length == 1 && rules[0].Value == rule)
+        if (rules.Length == 1 && rules[0].Tag == RuleTag && rules[0].Value == rule)
         {
             return;
         }

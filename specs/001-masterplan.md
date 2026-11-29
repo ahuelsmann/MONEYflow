@@ -56,6 +56,7 @@
 ### X (Twitter) API v2 (`SentiX2026` Pay-per-Use)
 - **Auth:** OAuth 2.0 App-Only Read-Only via `X_BEARER_TOKEN` (`X__BearerToken`). If empty/whitespace -> **graceful skip** (log informational message, no error/crash).
 - **Endpoint & Rules:** `GET https://api.x.com/2/tweets/search/stream`, rules synced via `POST /2/tweets/search/stream/rules` strictly from `config/universe.json` (`source == "X_ALLOWLIST"`): `(from:handle1 OR from:handle2 ...) -is:retweet -is:reply`.
+- **Rule Ownership & Legacy Migration:** The synced rule carries tag `moneyflow-allowlist`. A persisted pre-rename rule tagged `sentix-allowlist` (retained `SentiX2026` app) is recognized as owned and replaced by the `moneyflow-allowlist` rule on the first sync (delete + add + verify). Rules with any other tag are foreign -> fail-closed (no stream connect, reconnect backoff).
 - **Daily Cap:** `X_DAILY_POST_CAP` (default `150` posts/UTC day). Disconnecting cleanly until `00:00 UTC` once reached.
 - **Normalization:** Maps to `MarketEvent` with `source = "X_ALLOWLIST"`, `author = "@handle"`, `headline = text`, `summary = ""`, `body = ""`.
 

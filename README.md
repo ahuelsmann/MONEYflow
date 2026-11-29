@@ -112,7 +112,8 @@ docker compose up -d --build
    ```sshconfig
    Host moneyflow-us
        HostName <SERVER_IP>
-       User moneyflow
+       # Login bleibt `sentix`, bis die optionale Umbenennung (siehe Cutover) erfolgt ist; danach `User moneyflow`.
+       User sentix
        IdentityFile ~/.ssh/id_ed25519
        LocalForward 18080 127.0.0.1:8080
    ```
@@ -130,42 +131,78 @@ docker compose up -d --build
 
 ## Cutover SentiX → MONEYflow (US-Server, einmalig)
 
-Seit Issue #2 heißen Repository, Container, Datenbank, Socket und Umgebungsvariablen durchgängig `MONEYflow` / `moneyflow`. Der Compose-Projektname ist fest auf `name: moneyflow` gesetzt, daher legt der neue Stack ein **neues** Volume `moneyflow_pgdata` an. Die Daten werden per Dump übernommen, und das alte Volume `sentix_pgdata` bleibt bis zur Abnahme als Rollback erhalten.
+Seit Issue #2 heißen Repository, Container, Datenbank, Socket und Umgebungsvariablen durchgängig `MONEYflow` / `moneyflow`. Der Compose-Projektname ist fest auf `name: moneyflow` gesetzt, daher legt der neue Stack ein **neues** Volume `moneyflow_pgdata` an. Die Daten werden per Dump übernommen, und das alte Volume `sentix_pgdata` bleibt bis zur Abnahme als Rollback erhalten. Der bestehende X-Stream-Rule-Tag `sentix-allowlist` der weiter genutzten X-App `SentiX2026` wird beim ersten Start automatisch durch `moneyflow-allowlist` ersetzt.
+
+Alle Schritte laufen als `root` (`sudo -i`) und brechen beim ersten Fehler ab:
 
 ```bash
-# 1. Backup aus dem laufenden Alt-Stack
-cd /opt/sentix
-docker compose exec -T sentix-db pg_dump -U sentix -d sentix -Fc > /root/sentix-pre-moneyflow.dump
+set -euo pipefail
+install -d -m 700 /root/moneyflow-cutover
 
-# 2. Alt-Stack stoppen (KEIN `-v`, Volume bleibt erhalten)
-sudo systemctl disable --now sentix.service
-docker compose -p sentix down
+# 1. Rollback-Stand sichern, dann ALLE Writer stoppen (Host + Native), nur sentix-db bleibt oben
+cd /opt/sentix
+git rev-parse HEAD > /root/moneyflow-cutover/sentix.sha
+cp -p .env /root/moneyflow-cutover/sentix.env
+systemctl disable --now sentix.service
+docker compose -p sentix down                       # KEIN `-v`, Volume sentix_pgdata bleibt erhalten
+docker compose -p sentix up -d sentix-db            # ausschließlich die Datenbank, keine Writer
+for i in $(seq 1 30); do docker compose -p sentix exec -T sentix-db pg_isready -U sentix -d sentix && break; sleep 2; done
+docker compose -p sentix exec -T sentix-db pg_isready -U sentix -d sentix
+
+# 2. Konsistenten Dump ziehen (keine Writer aktiv) und Alt-Stack vollständig stoppen
+docker compose -p sentix exec -T sentix-db pg_dump -U sentix -d sentix -Fc > /root/moneyflow-cutover/sentix.dump
+test -s /root/moneyflow-cutover/sentix.dump
+docker compose -p sentix down                       # KEIN `-v`
 
 # 3. Verzeichnis umziehen und Übergangs-Symlink setzen
-sudo mv /opt/sentix /opt/moneyflow && sudo ln -s /opt/moneyflow /opt/sentix
+mv /opt/sentix /opt/moneyflow && ln -s /opt/moneyflow /opt/sentix
 cd /opt/moneyflow
 git remote set-url origin https://github.com/ahuelsmann/MONEYflow.git && git pull --ff-only origin main
 
 # 4. .env migrieren (SENTIX_* -> MONEYFLOW_*)
 sed -i 's/^SENTIX_/MONEYFLOW_/' .env
 
-# 5. Neue DB starten und Dump einspielen
+# 5. Neue DB starten, auf Bereitschaft warten und Dump atomar einspielen
 docker compose up -d moneyflow-db
-docker compose exec -T moneyflow-db pg_restore -U moneyflow -d moneyflow --no-owner --role=moneyflow < /root/sentix-pre-moneyflow.dump
+for i in $(seq 1 30); do docker compose exec -T moneyflow-db pg_isready -U moneyflow -d moneyflow && break; sleep 2; done
+docker compose exec -T moneyflow-db pg_isready -U moneyflow -d moneyflow
+docker compose exec -T moneyflow-db pg_restore -U moneyflow -d moneyflow --no-owner --role=moneyflow \
+  --exit-on-error --single-transaction < /root/moneyflow-cutover/sentix.dump
 
-# 6. systemd-Unit umstellen (WorkingDirectory=/opt/moneyflow, ExecStart/ExecStop wie bisher)
-sudo sed 's#/opt/sentix#/opt/moneyflow#g' /etc/systemd/system/sentix.service | sudo tee /etc/systemd/system/moneyflow.service
-sudo systemctl daemon-reload && sudo systemctl enable --now moneyflow.service
+# 6. systemd-Unit umstellen und NUR nach erfolgreichem Restore aktivieren (set -e bricht sonst vorher ab)
+sed 's#/opt/sentix#/opt/moneyflow#g' /etc/systemd/system/sentix.service > /etc/systemd/system/moneyflow.service
+systemctl daemon-reload && systemctl enable --now moneyflow.service
 
-# 7. Verifikation
-systemctl status moneyflow.service
+# 7. Verifikation (Host-Health liegt auf /health, nicht /api/health)
+systemctl is-active moneyflow.service
 docker compose ps
-curl -s http://127.0.0.1:8080/api/health
+for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/health > /root/moneyflow-cutover/health.json && break; sleep 2; done
+grep -q '"nativeScorerReady":true' /root/moneyflow-cutover/health.json
+grep -q '"databaseReachable":true' /root/moneyflow-cutover/health.json
 ```
 
-Nach erfolgreicher Abnahme werden `docker volume rm sentix_pgdata`, `sudo rm /opt/sentix /etc/systemd/system/sentix.service` und der Dump entfernt. **Rollback:** `moneyflow.service` stoppen, das Verzeichnis zurück nach `/opt/sentix` verschieben, den Stand vor dem Merge auschecken und `sentix.service` wieder aktivieren. Das unveränderte `sentix_pgdata` ist dann sofort wieder aktiv.
+Nach erfolgreicher Abnahme werden `docker volume rm sentix_pgdata`, `rm /opt/sentix /etc/systemd/system/sentix.service` (Symlink ohne abschließenden `/`) und `/root/moneyflow-cutover` entfernt.
 
-Optional werden auch der Server-Login `sentix` und der SSH-Alias `sentix-us` in `moneyflow` / `moneyflow-us` umbenannt (`usermod -l moneyflow -d /home/moneyflow -m sentix` aus einer separaten Root-Session, dazu `groupmod -n moneyflow sentix`). Lokal werden `~/.ssh/config` und das Windows-Terminal-Profil `MONEYflow US (SSH)` angepasst.
+**Rollback** (solange `sentix_pgdata` und `/root/moneyflow-cutover` noch existieren, als `root`):
+
+```bash
+set -euo pipefail
+systemctl disable --now moneyflow.service
+cd /opt/moneyflow && docker compose down            # KEIN `-v`
+cd /
+test -L /opt/sentix && rm /opt/sentix               # zuerst den Übergangs-Symlink entfernen
+mv /opt/moneyflow /opt/sentix
+cd /opt/sentix
+git remote set-url origin https://github.com/ahuelsmann/SentiX.git
+git checkout "$(cat /root/moneyflow-cutover/sentix.sha)"
+cp -p /root/moneyflow-cutover/sentix.env .env       # SENTIX_*-Schlüssel wiederherstellen
+rm -f /etc/systemd/system/moneyflow.service
+systemctl daemon-reload && systemctl enable --now sentix.service
+```
+
+Das unveränderte `sentix_pgdata` ist danach sofort wieder aktiv.
+
+Optional werden auch der Server-Login `sentix` und der SSH-Alias `sentix-us` in `moneyflow` / `moneyflow-us` umbenannt (`usermod -l moneyflow -d /home/moneyflow -m sentix` aus einer separaten Root-Session, dazu `groupmod -n moneyflow sentix`). Erst danach wird in `~/.ssh/config` `User sentix` durch `User moneyflow` ersetzt und das Windows-Terminal-Profil `MONEYflow US (SSH)` angepasst.
 
 ---
 
