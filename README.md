@@ -146,9 +146,10 @@ cp -p .env /root/moneyflow-cutover/sentix.env
 systemctl disable --now sentix.service
 docker compose -p sentix down                       # KEIN `-v`, Volume sentix_pgdata bleibt erhalten
 docker compose -p sentix up -d sentix-db            # ausschließlich die Datenbank, keine Writer
-# Echte SQL-Abfrage statt pg_isready: der temporäre Init-Server des Postgres-Images lauscht nur auf dem Unix-Socket
-for i in $(seq 1 30); do docker compose -p sentix exec -T sentix-db psql -U sentix -d sentix -c 'SELECT 1' >/dev/null 2>&1 && break; sleep 2; done
-docker compose -p sentix exec -T sentix-db psql -U sentix -d sentix -c 'SELECT 1' >/dev/null
+# Echte SQL-Abfrage über TCP (-h 127.0.0.1) statt pg_isready: der temporäre Init-Server des Postgres-Images lauscht
+# nur auf dem Unix-Socket und kann so keine vorzeitige Bereitschaft melden
+for i in $(seq 1 30); do docker compose -p sentix exec -T sentix-db psql -h 127.0.0.1 -U sentix -d sentix -c 'SELECT 1' >/dev/null 2>&1 && break; sleep 2; done
+docker compose -p sentix exec -T sentix-db psql -h 127.0.0.1 -U sentix -d sentix -c 'SELECT 1' >/dev/null
 
 # 2. Konsistenten Dump ziehen (keine Writer aktiv) und Alt-Stack vollständig stoppen
 docker compose -p sentix exec -T sentix-db pg_dump -U sentix -d sentix -Fc > /root/moneyflow-cutover/sentix.dump
@@ -163,10 +164,10 @@ git remote set-url origin https://github.com/ahuelsmann/MONEYflow.git && git pul
 # 4. .env migrieren (SENTIX_* -> MONEYFLOW_*)
 sed -i 's/^SENTIX_/MONEYFLOW_/' .env
 
-# 5. Neue DB starten, auf Bereitschaft warten und Dump atomar einspielen
+# 5. Neue DB starten, auf TCP-Bereitschaft warten (siehe Schritt 1) und Dump atomar einspielen
 docker compose up -d moneyflow-db
-for i in $(seq 1 30); do docker compose exec -T moneyflow-db psql -U moneyflow -d moneyflow -c 'SELECT 1' >/dev/null 2>&1 && break; sleep 2; done
-docker compose exec -T moneyflow-db psql -U moneyflow -d moneyflow -c 'SELECT 1' >/dev/null
+for i in $(seq 1 30); do docker compose exec -T moneyflow-db psql -h 127.0.0.1 -U moneyflow -d moneyflow -c 'SELECT 1' >/dev/null 2>&1 && break; sleep 2; done
+docker compose exec -T moneyflow-db psql -h 127.0.0.1 -U moneyflow -d moneyflow -c 'SELECT 1' >/dev/null
 docker compose exec -T moneyflow-db pg_restore -U moneyflow -d moneyflow --no-owner --role=moneyflow \
   --exit-on-error --single-transaction < /root/moneyflow-cutover/sentix.dump
 
@@ -180,7 +181,7 @@ docker compose ps
 # Erst bereit, wenn BEIDE Flags true sind; nach 60 s ohne vollständige Bereitschaft explizit fehlschlagen
 healthy=0
 for i in $(seq 1 30); do
-  if curl -fsS http://127.0.0.1:8080/health > /root/moneyflow-cutover/health.json \
+  if curl -fsS --max-time 3 http://127.0.0.1:8080/health > /root/moneyflow-cutover/health.json \
     && grep -q '"nativeScorerReady":true' /root/moneyflow-cutover/health.json \
     && grep -q '"databaseReachable":true' /root/moneyflow-cutover/health.json; then
     healthy=1; break
@@ -197,18 +198,23 @@ Nach erfolgreicher Abnahme werden `docker volume rm sentix_pgdata`, `rm /opt/sen
 ```bash
 set -euo pipefail
 systemctl disable --now moneyflow.service || true   # Unit existiert nicht, falls der Cutover vor Schritt 6 abbrach
-cd /opt/moneyflow && docker compose down            # KEIN `-v`
 cd /
-if [ -L /opt/sentix ]; then
-  rm /opt/sentix                                    # zuerst den Übergangs-Symlink entfernen
-elif [ -e /opt/sentix ]; then
-  echo "/opt/sentix existiert und ist kein Symlink - Abbruch, sonst landet /opt/moneyflow darin" >&2; exit 1
+if [ -d /opt/moneyflow ] && [ ! -L /opt/moneyflow ]; then
+  # Cutover kam bis Schritt 3: neuen Stack stoppen und Verzeichnis zurück umziehen
+  (cd /opt/moneyflow && docker compose down)        # KEIN `-v`
+  if [ -L /opt/sentix ]; then
+    rm /opt/sentix                                  # zuerst den Übergangs-Symlink entfernen
+  elif [ -e /opt/sentix ]; then
+    echo "/opt/sentix existiert und ist kein Symlink - Abbruch, sonst landet /opt/moneyflow darin" >&2; exit 1
+  fi
+  mv /opt/moneyflow /opt/sentix
 fi
-mv /opt/moneyflow /opt/sentix
+# Bei Abbruch vor dem `mv` in Schritt 3 ist /opt/sentix noch das Original; es folgen nur Checkout, .env und Unit
 cd /opt/sentix
 git remote set-url origin https://github.com/ahuelsmann/SentiX.git
 git checkout "$(cat /root/moneyflow-cutover/sentix.sha)"
 cp -p /root/moneyflow-cutover/sentix.env .env       # SENTIX_*-Schlüssel wiederherstellen
+docker compose -p sentix down                       # ggf. noch laufende sentix-db aus Schritt 1/2, KEIN `-v`
 rm -f /etc/systemd/system/moneyflow.service
 
 # Lief die MONEYflow-X-Ingestion bereits, existiert in der X-App `SentiX2026` nur noch die Rule
@@ -220,8 +226,10 @@ if [ -n "$X_BEARER_TOKEN" ]; then
   ids="$(curl -fsS -H "Authorization: Bearer $X_BEARER_TOKEN" "$RULES" | python3 -c \
     'import json,sys; print(" ".join(r["id"] for r in json.load(sys.stdin).get("data", []) if r.get("tag") == "moneyflow-allowlist"))')"
   for id in $ids; do
+    # X meldet Teilfehler mit HTTP 200 und einem `errors`-Array, daher die Antwort explizit fail-closed prüfen
     curl -fsS -X POST -H "Authorization: Bearer $X_BEARER_TOKEN" -H 'Content-Type: application/json' \
-      -d "{\"delete\":{\"ids\":[\"$id\"]}}" "$RULES"
+      -d "{\"delete\":{\"ids\":[\"$id\"]}}" "$RULES" | python3 -c \
+      'import json,sys; r=json.load(sys.stdin); print(json.dumps(r)); sys.exit(1 if r.get("errors") else 0)'
   done
 fi
 

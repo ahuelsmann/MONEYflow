@@ -162,12 +162,12 @@ public sealed class UniverseAndXTests
         var pipeline = new RecordingPipeline(() => { });
         var logger = new XLogger();
         using var worker = new XIngestionWorker(new XOptions("test-token", 1), config, pipeline,
-            http, TimeProvider.System, logger);
+            http, new FrozenRetryClock(), logger);
         using var cts = new CancellationTokenSource();
 
         await worker.StartAsync(cts.Token);
-        // The warning is only logged after the GET /rules response was evaluated and the sync attempt failed closed,
-        // so cancelling afterwards cannot short-circuit the foreign-tag check.
+        // The warning is only logged after the GET /rules response was evaluated and the sync attempt failed closed.
+        // FrozenRetryClock never fires the reconnect delay, so no second GET /rules can race the assertions below.
         var warning = await logger.Warned.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await cts.CancelAsync();
         await worker.StopAsync(CancellationToken.None);
@@ -294,6 +294,20 @@ public sealed class UniverseAndXTests
     private sealed class RejectingDbFactory : IDbContextFactory<MONEYflowDbContext>
     {
         public MONEYflowDbContext CreateDbContext() => throw new InvalidOperationException("No database access expected.");
+    }
+
+    /// <summary>Real wall clock whose timers never fire, so retry back-off delays only end on cancellation.</summary>
+    private sealed class FrozenRetryClock : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            new NeverFiringTimer();
+
+        private sealed class NeverFiringTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 
     private sealed class XLogger : ILogger<XIngestionWorker>
