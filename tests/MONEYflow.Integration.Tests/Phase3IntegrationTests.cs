@@ -24,6 +24,7 @@ public sealed class Phase3IntegrationTests
                 ["ConnectionStrings:Default"] = "",
                 ["MONEYflow:ConfigPath"] = UniverseAndXTests.UniversePath,
                 ["MONEYflow:NativeSocketPath"] = Path.Combine(Path.GetTempPath(), $"sx-{Guid.NewGuid():N}.sock"),
+                ["MONEYflow:SettingsPath"] = Path.Combine(Path.GetTempPath(), $"sx-settings-{Guid.NewGuid():N}.json"),
                 ["Alpaca:ApiKey"] = "PK_YOUR_PAPER_KEY",
                 ["Alpaca:SecretKey"] = "YOUR_PAPER_SECRET",
                 ["ALPACA_API_KEY"] = "PK_YOUR_PAPER_KEY",

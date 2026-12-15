@@ -8,6 +8,7 @@ RUN npm run build
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /source
+COPY Directory.Packages.props ./
 COPY src/dotnet/MONEYflow.Domain/MONEYflow.Domain.csproj src/dotnet/MONEYflow.Domain/
 COPY src/dotnet/MONEYflow.Risk/MONEYflow.Risk.csproj src/dotnet/MONEYflow.Risk/
 COPY src/dotnet/MONEYflow.Execution/MONEYflow.Execution.csproj src/dotnet/MONEYflow.Execution/
@@ -17,7 +18,35 @@ COPY src/dotnet/MONEYflow.NativeBridge/MONEYflow.NativeBridge.csproj src/dotnet/
 COPY src/dotnet/MONEYflow.Ingestion/MONEYflow.Ingestion.csproj src/dotnet/MONEYflow.Ingestion/
 COPY src/dotnet/MONEYflow.Host/MONEYflow.Host.csproj src/dotnet/MONEYflow.Host/
 COPY config/universe.json config/universe.json
-RUN dotnet restore src/dotnet/MONEYflow.Host/MONEYflow.Host.csproj
+RUN --mount=type=secret,id=github_token \
+    set -eu; \
+    CFG=/tmp/nuget.docker.config; \
+    trap 'rm -f "$CFG"' EXIT; \
+    if [ ! -s /run/secrets/github_token ]; then \
+      echo "ERROR: Build secret 'github_token' (GITHUB_TOKEN with read:packages) is required to restore Nucleora.Configuration." >&2; \
+      exit 1; \
+    fi; \
+    printf '%s\n' \
+      '<?xml version="1.0" encoding="utf-8"?>' \
+      '<configuration>' \
+      '  <packageSources>' \
+      '    <clear />' \
+      '    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />' \
+      '    <add key="github-ahuelsmann" value="https://nuget.pkg.github.com/ahuelsmann/index.json" />' \
+      '  </packageSources>' \
+      '  <packageSourceMapping>' \
+      '    <packageSource key="nuget.org"><package pattern="*" /></packageSource>' \
+      '    <packageSource key="github-ahuelsmann"><package pattern="Nucleora.*" /></packageSource>' \
+      '  </packageSourceMapping>' \
+      '  <packageSourceCredentials>' \
+      '    <github-ahuelsmann>' \
+      '      <add key="Username" value="x-access-token" />' \
+      '      <add key="ClearTextPassword" value="%GITHUB_TOKEN%" />' \
+      '    </github-ahuelsmann>' \
+      '  </packageSourceCredentials>' \
+      '</configuration>' > "$CFG"; \
+    GITHUB_TOKEN="$(cat /run/secrets/github_token)" \
+      dotnet restore src/dotnet/MONEYflow.Host/MONEYflow.Host.csproj --configfile "$CFG"
 COPY src/dotnet/MONEYflow.Domain/ src/dotnet/MONEYflow.Domain/
 COPY src/dotnet/MONEYflow.Risk/ src/dotnet/MONEYflow.Risk/
 COPY src/dotnet/MONEYflow.Execution/ src/dotnet/MONEYflow.Execution/
@@ -27,7 +56,7 @@ COPY src/dotnet/MONEYflow.NativeBridge/ src/dotnet/MONEYflow.NativeBridge/
 COPY src/dotnet/MONEYflow.Ingestion/ src/dotnet/MONEYflow.Ingestion/
 COPY src/dotnet/MONEYflow.Host/ src/dotnet/MONEYflow.Host/
 COPY --from=web /web/dist/ src/dotnet/MONEYflow.Host/wwwroot/
-RUN dotnet publish src/dotnet/MONEYflow.Host/MONEYflow.Host.csproj -c Release -o /app
+RUN dotnet publish src/dotnet/MONEYflow.Host/MONEYflow.Host.csproj -c Release --no-restore -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app

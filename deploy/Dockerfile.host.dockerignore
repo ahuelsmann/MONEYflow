@@ -1,4 +1,5 @@
 **
+!Directory.Packages.props
 !config/
 !config/universe.json
 !src/

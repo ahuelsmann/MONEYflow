@@ -1143,15 +1143,22 @@ public sealed class Phase4IntegrationTests
 
     private static WebApplicationFactory<Program> CreateHostFactory(
         Dictionary<string, string?> configOverrides,
-        Action<IServiceCollection>? configureServices = null) =>
-        new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
+        Action<IServiceCollection>? configureServices = null)
+    {
+        var isolatedConfig = new Dictionary<string, string?>(configOverrides);
+        isolatedConfig.TryAdd(
+            "MONEYflow:SettingsPath",
+            Path.Combine(Path.GetTempPath(), $"sx-settings-{Guid.NewGuid():N}.json"));
+
+        return new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
         {
-            host.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(configOverrides));
+            host.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(isolatedConfig));
             if (configureServices is not null)
             {
                 host.ConfigureServices(configureServices);
             }
         });
+    }
 
     private sealed class InMemoryTradingStateStore(RiskTradingState initialState, DateTimeOffset nowUtc) : ITradingStateStore
     {

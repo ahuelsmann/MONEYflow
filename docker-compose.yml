@@ -38,6 +38,8 @@ services:
     build:
       context: .
       dockerfile: deploy/Dockerfile.host
+      secrets:
+        - github_token
     restart: unless-stopped
     depends_on:
       moneyflow-db:
@@ -63,6 +65,10 @@ services:
     volumes:
       - ipc_socket:/run/moneyflow
       - ./config:/config:ro
+
+secrets:
+  github_token:
+    environment: GITHUB_TOKEN
 
 volumes:
   pgdata:

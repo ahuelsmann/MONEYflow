@@ -10,6 +10,7 @@
         <Project Path="src/dotnet/MONEYflow.Risk/MONEYflow.Risk.csproj" />
     </Folder>
     <Folder Name="/tests/">
+        <Project Path="tests/MONEYflow.Configuration.Tests/MONEYflow.Configuration.Tests.csproj" />
         <Project Path="tests/MONEYflow.DecisionSwarm.Tests/MONEYflow.DecisionSwarm.Tests.csproj" />
         <Project Path="tests/dotnet/MONEYflow.Execution.Tests/MONEYflow.Execution.Tests.csproj" />
         <Project Path="tests/MONEYflow.Integration.Tests/MONEYflow.Integration.Tests.csproj" />

@@ -92,14 +92,39 @@ cmake --build build/native -j
 ctest --test-dir build/native --output-on-failure
 
 # 3. .NET 10 Solution bauen & testen
-dotnet build MONEYflow.slnx -c Release
-dotnet test MONEYflow.slnx -c Release
+# Hinweis: `Nucleora.Configuration` liegt auf GitHub Packages (`read:packages` PAT via `GITHUB_TOKEN`, mit Package Source Mapping für CPM).
+# `%GITHUB_TOKEN%` wird von NuGet aus der Prozess-Umgebung aufgelöst (kein Klartext-Token auf Disk).
+NUGET_CFG=$(mktemp)
+trap 'rm -f "$NUGET_CFG"' EXIT
+cat <<'EOF' > "$NUGET_CFG"
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+    <add key="github-ahuelsmann" value="https://nuget.pkg.github.com/ahuelsmann/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+    <packageSource key="github-ahuelsmann"><package pattern="Nucleora.*" /></packageSource>
+  </packageSourceMapping>
+  <packageSourceCredentials>
+    <github-ahuelsmann>
+      <add key="Username" value="x-access-token" />
+      <add key="ClearTextPassword" value="%GITHUB_TOKEN%" />
+    </github-ahuelsmann>
+  </packageSourceCredentials>
+</configuration>
+EOF
+dotnet restore MONEYflow.slnx --configfile "$NUGET_CFG"
+dotnet build MONEYflow.slnx -c Release --no-restore
+dotnet test MONEYflow.slnx -c Release --no-build
 
 # 4. Web-Dashboard bauen
 npm --prefix src/web ci && npm --prefix src/web run build
 
-# 5. Container-Stack starten (Single-Instance)
-docker compose up -d --build
+# 5. Container-Stack starten (Single-Instance; benötigt `GITHUB_TOKEN` mit `read:packages` für den Host-Build)
+GITHUB_TOKEN="$GITHUB_TOKEN" docker compose up -d --build
 ```
 
 ---

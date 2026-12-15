@@ -14,6 +14,7 @@ if (string.IsNullOrWhiteSpace(builder.Configuration["urls"]))
 }
 
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.AddMoneyFlowConfiguration(builder.Configuration);
 builder.Services.AddSingleton(services =>
 {
     var configuration = services.GetRequiredService<IConfiguration>();

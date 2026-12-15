@@ -8,6 +8,7 @@
     </PropertyGroup>
     <ItemGroup>
         <InternalsVisibleTo Include="MONEYflow.Integration.Tests" />
+        <PackageReference Include="Nucleora.Configuration" />
         <ProjectReference Include="../MONEYflow.Execution/MONEYflow.Execution.csproj" />
         <ProjectReference Include="../MONEYflow.Ingestion/MONEYflow.Ingestion.csproj" />
         <Content Include="../../../config/universe.json" Link="config/universe.json"

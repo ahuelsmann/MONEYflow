@@ -38,6 +38,9 @@ jobs:
     name: .NET 10 Build, Unit, IPC & Docker Verification
     runs-on: ubuntu-24.04
     needs: [native]
+    permissions:
+      contents: read
+      packages: read
     services:
       postgres:
         image: postgres:17
@@ -60,6 +63,29 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Configure GitHub Packages NuGet source
+        run: |
+          cat <<'EOF' > "$RUNNER_TEMP/nuget.ci.config"
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+              <add key="github-ahuelsmann" value="https://nuget.pkg.github.com/ahuelsmann/index.json" />
+            </packageSources>
+            <packageSourceMapping>
+              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+              <packageSource key="github-ahuelsmann"><package pattern="Nucleora.*" /></packageSource>
+            </packageSourceMapping>
+            <packageSourceCredentials>
+              <github-ahuelsmann>
+                <add key="Username" value="x-access-token" />
+                <add key="ClearTextPassword" value="%GITHUB_TOKEN%" />
+              </github-ahuelsmann>
+            </packageSourceCredentials>
+          </configuration>
+          EOF
+
       - name: Download moneyflow-native artifact
         uses: actions/download-artifact@v4
         with:
@@ -68,6 +94,7 @@ jobs:
 
       - name: Build & test MONEYflow.slnx (incl. live moneyflow-native IPC & Postgres 17 E2E)
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MONEYFLOW_NATIVE_BIN: ${{ github.workspace }}/build/native/moneyflow-native
           MONEYFLOW_TEST_POSTGRES_HOST: 127.0.0.1
           MONEYFLOW_TEST_POSTGRES_PORT: 5432
@@ -75,7 +102,8 @@ jobs:
           MONEYFLOW_TEST_POSTGRES_PASSWORD: postgres
         run: |
           chmod +x build/native/moneyflow-native
-          dotnet build MONEYflow.slnx -c Release
+          dotnet restore MONEYflow.slnx --configfile "$RUNNER_TEMP/nuget.ci.config"
+          dotnet build MONEYflow.slnx -c Release --no-restore
           dotnet test MONEYflow.slnx -c Release --no-build --logger "console;verbosity=normal"
 
       - name: Enforce 100% branch & line coverage on MONEYflow.Risk
@@ -93,9 +121,11 @@ jobs:
           '
 
       - name: Verify production Linux Docker images
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           docker build -f deploy/Dockerfile.native -t moneyflow-native:ci .
-          docker build -f deploy/Dockerfile.host -t moneyflow-host:ci .
+          DOCKER_BUILDKIT=1 docker build --secret id=github_token,env=GITHUB_TOKEN -f deploy/Dockerfile.host -t moneyflow-host:ci .
 
   web:
     name: React Web Dashboard
