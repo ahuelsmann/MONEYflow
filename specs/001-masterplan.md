@@ -23,6 +23,7 @@
   - Tier 1 (**Soft Risk**): AI `SoftRiskAgent` evaluates macro/earnings timing, contradictions, and sector crowding.
   - Tier 2 (**Hard Risk**): Deterministic `MONEYflow.Risk` (**0 % AI**, 100 % branch coverage) directly before execution.
 - **ADR-07 (Runtime Models):** Local ONNX-FinBERT (`INT8` in C++, drops ~98 % noise) + cloud LLM APIs behind replaceable `ILlmClient` (fast tier for Fact/Bull/Bear/SoftRisk, strong tier for Judge).
+- **ADR-08 (.NET 10 LTS Retention & C# 15 Unions):** Stay on `.NET 10 (LTS)` through Phase 4; defer `.NET 11 (STS)` due to identical EOL (`2028-11-14`) and Coverlet `100 %` branch-gate friction on C# 15 union switches, while adopting closed `abstract record` hierarchies selectively at internal non-serialized boundaries. See [ADR-008](../docs/adr/ADR-008-dotnet11-csharp15-unions-evaluation.md).
 
 ## 3. Six-Stage Runtime Pipeline & Phase Plan
 

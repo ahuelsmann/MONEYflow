@@ -2,7 +2,7 @@
 
 **MONEYflow** (`sentimentx.dev`) ist ein 24/7 laufendes, automatisiertes Handelssystem für hochliquide US-Aktien und Sektor-ETFs über die **Alpaca Trading API** (Paper Trading, Long-Only zum Start). Das System wertet Finanznachrichten, Pflichtmitteilungen (SEC EDGAR) und kuratierte Social-Media-Quellen in Echtzeit aus, um **Event-Driven Post-News-Drift** zu handeln und sich täglich am **SPY-Buy-and-Hold-Benchmark** zu messen.
 
-> **Status:** Phase 4 (Paper Execution & Kill-Switch bereit; Shadow-Modus standardmäßig aktiv) — strikter **Paper-Trading- & Long-Only-Modus** (`https://paper-api.alpaca.markets`, `ALPACA_TRADING_ENABLED=false` als sicherer Default). Die vollständige technische Spezifikation liegt in [`specs/`](./specs/) und [`AGENTS.md`](./AGENTS.md).
+> **Status:** Phase 4 (Paper Execution & Kill-Switch bereit; Shadow-Modus standardmäßig aktiv) — strikter **Paper-Trading- & Long-Only-Modus** (`https://paper-api.alpaca.markets`, `ALPACA_TRADING_ENABLED=false` als sicherer Default). Die vollständige technische Spezifikation liegt in [`specs/`](./specs/) und [`AGENTS.md`](./AGENTS.md); Architekturentscheidungen (inkl. [.NET-10-LTS- vs. .NET-11-Evaluation](./docs/adr/ADR-008-dotnet11-csharp15-unions-evaluation.md)) in [`docs/adr/`](./docs/adr/).
 
 ---
 
